@@ -1,0 +1,32 @@
+#ifndef SQLITECONNECTOR_H
+#define SQLITECONNECTOR_H
+
+#include <QObject>
+#include <QStandardPaths>
+#include <QDir>
+#include <QFile>
+
+#include <sqlite3.h>
+
+// Singleton
+class SQLiteConnector : public QObject
+{
+    Q_OBJECT
+
+private:
+    sqlite3* handler = nullptr;
+
+    SQLiteConnector(const SQLiteConnector&) = delete;
+    SQLiteConnector& operator=(const SQLiteConnector&) = delete;
+
+    SQLiteConnector();
+    ~SQLiteConnector();
+    void createSchema(); // Запускается гарантированно после открытия хэндлера
+
+public:
+    static SQLiteConnector* instance();
+    void updateBase();
+    QList<QVariantMap> execute(QString query);
+};
+
+#endif // SQLITECONNECTOR_H

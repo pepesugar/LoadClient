@@ -1,0 +1,21 @@
+#ifndef POSTLOADDICTIONARY_H
+#define POSTLOADDICTIONARY_H
+
+#include "basedictionary.h"
+
+class PostLoadDictionary : public BaseDictionary
+{
+    Q_OBJECT
+
+private:
+    void get() override;
+    void push() override;
+    void addData() override;
+    void removeData() override;
+    void editData() override;
+
+public:
+    PostLoadDictionary(QString);
+};
+
+#endif // POSTLOADDICTIONARY_H
