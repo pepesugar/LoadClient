@@ -19,6 +19,12 @@ SQLiteConnector::SQLiteConnector()
 
     int rc = sqlite3_open(filePath.toUtf8().constData(), &handler);
 
+    if (rc == SQLITE_OK) {
+        sqlite3_busy_timeout(handler, 5000); // Ожидание до 5 секунд при блокировке
+        execute("PRAGMA journal_mode=WAL;");
+        execute("PRAGMA synchronous=NORMAL;");
+    }
+
     if (rc != SQLITE_OK) {
         qDebug() << "Ошибка подключения к SQLite:" << sqlite3_errmsg(handler);
         sqlite3_close(handler);
@@ -143,12 +149,12 @@ bool SQLiteConnector::executeSafe(QString query, const QList<QVariant> &args)
     }
 
     rc = sqlite3_step(stmt);
-    sqlite3_finalize(stmt);
-
     if (rc != SQLITE_DONE && rc != SQLITE_ROW) {
-        qDebug() << "Safe SQL Step Error:" << sqlite3_errmsg(handler);
+        qDebug() << "Safe SQL Step Error:" << sqlite3_errmsg(handler) << "in query:" << query;
+        sqlite3_finalize(stmt);
         return false;
     }
 
+    sqlite3_finalize(stmt);
     return true;
 }

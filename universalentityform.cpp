@@ -12,6 +12,13 @@ UniversalEntityForm::UniversalEntityForm(const QList<FieldInfo> &fields, QWidget
             auto *sb = new QSpinBox(this);
             sb->setMaximum(100000);
             input = sb;
+        } else if (info.type == FieldType::List) {
+            auto *cb = new QComboBox(this);
+            for (int i = 0; i < info.options.size(); ++i) {
+                QVariant id = (i < info.optionIds.size()) ? info.optionIds[i] : i;
+                cb->addItem(info.options[i], id);
+            }
+            input = cb;
         }
 
         if (input) {
@@ -32,6 +39,7 @@ QList<QVariant> UniversalEntityForm::getValues() const
     for (auto *w : inputs) {
         if (auto *le = qobject_cast<QLineEdit*>(w)) values << le->text();
         else if (auto *sb = qobject_cast<QSpinBox*>(w)) values << sb->value();
+        else if (auto *cb = qobject_cast<QComboBox*>(w)) values << cb->currentData();
     }
     return values;
 }

@@ -22,6 +22,9 @@ add_executable(nir6client_att2
   basedictionary.h basedictionary.cpp
   groupdictionary.h groupdictionary.cpp
   powerdictionary.h powerdictionary.cpp
+  financingsourcesdictionary.h financingsourcesdictionary.cpp
+  learningplandictionary.h learningplandictionary.cpp
+  specializationdictionary.h specializationdictionary.cpp
   mainwindow.cpp
   mainwindow.h
   universalentityform.h universalentityform.cpp

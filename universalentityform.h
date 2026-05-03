@@ -5,13 +5,16 @@
 #include <QFormLayout>
 #include <QLineEdit>
 #include <QSpinBox>
+#include <QComboBox>
 #include <QDialogButtonBox>
 
-enum class FieldType { Text, Int, Double };
+enum class FieldType { Text, Int, Double, List };
 
 struct FieldInfo {
     QString label;
     FieldType type;
+    QStringList options = {}; // Для ComboBox
+    QList<QVariant> optionIds = {}; // Скрытые ID для ComboBox
 };
 
 class UniversalEntityForm : public QDialog
