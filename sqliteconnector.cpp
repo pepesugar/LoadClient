@@ -69,6 +69,22 @@ void SQLiteConnector::updateBase()
 void SQLiteConnector::createSchema()
 {
     // Тут импорт схемы с сервера
+    execute("CREATE TABLE IF NOT EXISTS ROLE (role_id INTEGER PRIMARY KEY AUTOINCREMENT, role_name TEXT UNIQUE NOT NULL);");
+    execute("CREATE TABLE IF NOT EXISTS USER ("
+            "user_id INTEGER PRIMARY KEY AUTOINCREMENT, "
+            "role INTEGER, "
+            "name TEXT NOT NULL, "
+            "surname TEXT NOT NULL, "
+            "third_name TEXT, "
+            "email TEXT UNIQUE NOT NULL, "
+            "password TEXT NOT NULL, "
+            "FOREIGN KEY(role) REFERENCES ROLE(role_id));");
+
+    // Добавим дефолтные роли если их нет
+    auto rolesCount = execute("SELECT count(*) as count FROM ROLE;");
+    if (!rolesCount.isEmpty() && rolesCount[0]["count"].toInt() == 0) {
+        execute("INSERT INTO ROLE (role_name) VALUES ('Администратор'), ('Пользователь');");
+    }
 }
 
 QList<QVariantMap> SQLiteConnector::execute(QString query)

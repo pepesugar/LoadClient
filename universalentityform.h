@@ -8,7 +8,7 @@
 #include <QComboBox>
 #include <QDialogButtonBox>
 
-enum class FieldType { Text, Int, Double, List };
+enum class FieldType { Text, Int, Double, List, Password };
 
 struct FieldInfo {
     QString label;

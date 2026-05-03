@@ -7,8 +7,13 @@ UniversalEntityForm::UniversalEntityForm(const QList<FieldInfo> &fields, QWidget
 
     for (const auto &info : fields) {
         QWidget *input = nullptr;
-        if (info.type == FieldType::Text) input = new QLineEdit(this);
-        else if (info.type == FieldType::Int) {
+        if (info.type == FieldType::Text || info.type == FieldType::Password) {
+            auto *le = new QLineEdit(this);
+            if (info.type == FieldType::Password) {
+                le->setEchoMode(QLineEdit::Password);
+            }
+            input = le;
+        } else if (info.type == FieldType::Int) {
             auto *sb = new QSpinBox(this);
             sb->setMaximum(100000);
             input = sb;

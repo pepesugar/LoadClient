@@ -63,6 +63,14 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent)
 
     menuBar->addMenu(dictionariesMenu);
 
+    auto viewMenu = new QMenu("Вид");
+    viewMenu->addAction("Режим вкладок", this, SLOT(setTabbedView()));
+    viewMenu->addAction("Оконный режим", this, SLOT(setSubWindowView()));
+    viewMenu->addSeparator();
+    viewMenu->addAction("Расположить каскадом", this, SLOT(cascadeWindows()));
+    viewMenu->addAction("Расположить плиткой", this, SLOT(tileWindows()));
+    menuBar->addMenu(viewMenu);
+
     /* ЦЕНТРАЛЬНАЯ ЗОНА */
 
     tabs = new QMdiArea(this);
@@ -83,5 +91,72 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent)
 
 void MainWindow::addHumanButton()
 {
+    auto connector = SQLiteConnector::instance();
+    auto rolesData = connector->execute("SELECT role_id, role_name FROM ROLE;");
 
+    QStringList roleNames;
+    QList<QVariant> roleIds;
+    for (const auto& row : rolesData) {
+        roleIds << row["role_id"];
+        roleNames << row["role_name"].toString();
+    }
+
+    QList<FieldInfo> fields = {
+        {"Фамилия", FieldType::Text},
+        {"Имя", FieldType::Text},
+        {"Отчество", FieldType::Text},
+        {"Роль", FieldType::List, roleNames, roleIds},
+        {"Email", FieldType::Text},
+        {"Пароль", FieldType::Password}
+    };
+
+    UniversalEntityForm form(fields, this);
+    form.setWindowTitle("Добавление пользователя");
+
+    if (form.exec() == QDialog::Accepted) {
+        QList<QVariant> values = form.getValues();
+
+        QString rawPassword = values[5].toString();
+        QString hashedPassword = QString(QCryptographicHash::hash(rawPassword.toUtf8(), QCryptographicHash::Sha256).toHex());
+        
+        QList<QVariant> insertArgs = {
+            values[3],
+            values[1],
+            values[0],
+            values[2],
+            values[4],
+            hashedPassword
+        };
+
+        bool ok = connector->executeSafe(
+            "INSERT INTO USER (role, name, surname, third_name, email, password) VALUES (?, ?, ?, ?, ?, ?);",
+            insertArgs
+        );
+
+        if (ok) {
+            qDebug() << "Пользователь успешно добавлен";
+        } else {
+            qDebug() << "Ошибка при добавлении пользователя";
+        }
+    }
+}
+
+void MainWindow::setTabbedView()
+{
+    tabs->setViewMode(QMdiArea::TabbedView);
+}
+
+void MainWindow::setSubWindowView()
+{
+    tabs->setViewMode(QMdiArea::SubWindowView);
+}
+
+void MainWindow::cascadeWindows()
+{
+    tabs->cascadeSubWindows();
+}
+
+void MainWindow::tileWindows()
+{
+    tabs->tileSubWindows();
 }

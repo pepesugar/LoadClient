@@ -40,6 +40,10 @@ private:
 
 private slots:
     void addHumanButton();  // Добавление физлица
+    void setTabbedView();
+    void setSubWindowView();
+    void cascadeWindows();
+    void tileWindows();
 
 public slots:
 

@@ -8,6 +8,9 @@
 
 #include <sqlite3.h>
 
+#include <QVariant>
+#include <QCryptographicHash>
+
 // Singleton
 class SQLiteConnector : public QObject
 {
