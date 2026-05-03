@@ -39,22 +39,50 @@ void WorkConditionsDictionary::get()
     }
 }
 
-void WorkConditionsDictionary::push()
-{
-
-}
-
 void WorkConditionsDictionary::addData()
 {
+    QList<FieldInfo> fields = {
+        {"Условие трудоустройства:", FieldType::Text}
+    };
 
+    UniversalEntityForm form(fields, this);
+    if (form.exec() == QDialog::Accepted)
+    {
+        QList<QVariant> data = form.getValues();
+        if (conn->executeSafe("INSERT INTO CONDITIONS (condition_name) VALUES (?);", data)) {
+            get();
+        }
+    }
 }
 
 void WorkConditionsDictionary::removeData()
 {
+    QModelIndex index = table->currentIndex();
+    if (!index.isValid()) return;
 
+    QVariant id = model.data(model.index(index.row(), 0));
+    if (conn->executeSafe("DELETE FROM CONDITIONS WHERE conditions_id = ?;", {id})) {
+        get();
+    }
 }
 
 void WorkConditionsDictionary::editData()
 {
+    QModelIndex index = table->currentIndex();
+    if (!index.isValid()) return;
 
+    QVariant id = model.data(model.index(index.row(), 0));
+    QList<FieldInfo> fields = {
+        {"Условие трудоустройства:", FieldType::Text}
+    };
+
+    UniversalEntityForm form(fields, this);
+    if (form.exec() == QDialog::Accepted)
+    {
+        QList<QVariant> data = form.getValues();
+        data << id;
+        if (conn->executeSafe("UPDATE CONDITIONS SET condition_name = ? WHERE conditions_id = ?;", data)) {
+            get();
+        }
+    }
 }

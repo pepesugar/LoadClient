@@ -10,11 +10,6 @@ void GroupDictionary::get()
 
 }
 
-void GroupDictionary::push()
-{
-
-}
-
 void GroupDictionary::addData()
 {
 

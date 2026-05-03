@@ -8,7 +8,11 @@ UniversalEntityForm::UniversalEntityForm(const QList<FieldInfo> &fields, QWidget
     for (const auto &info : fields) {
         QWidget *input = nullptr;
         if (info.type == FieldType::Text) input = new QLineEdit(this);
-        else if (info.type == FieldType::Int) input = new QSpinBox(this);
+        else if (info.type == FieldType::Int) {
+            auto *sb = new QSpinBox(this);
+            sb->setMaximum(100000);
+            input = sb;
+        }
 
         if (input) {
             layout->addRow(info.label, input);

@@ -9,7 +9,6 @@ class DepartmentsDictionary : public BaseDictionary
     Q_OBJECT
 private:
     void get() override;
-    void push() override;
     void addData() override;
     void removeData() override;
     void editData() override;

@@ -116,3 +116,39 @@ QList<QVariantMap> SQLiteConnector::execute(QString query)
 
     return results;
 }
+
+bool SQLiteConnector::executeSafe(QString query, const QList<QVariant> &args)
+{
+    sqlite3_stmt *stmt = nullptr;
+    QByteArray utf8Query = query.toUtf8();
+
+    int rc = sqlite3_prepare_v2(handler, utf8Query.constData(), -1, &stmt, nullptr);
+    if (rc != SQLITE_OK) {
+        qDebug() << "Safe SQL Prepare Error:" << sqlite3_errmsg(handler);
+        return false;
+    }
+
+    for (int i = 0; i < args.size(); ++i) {
+        int index = i + 1;
+        QVariant val = args[i];
+        if (val.typeId() == QMetaType::Int) {
+            sqlite3_bind_int(stmt, index, val.toInt());
+        } else if (val.typeId() == QMetaType::Double) {
+            sqlite3_bind_double(stmt, index, val.toDouble());
+        } else if (val.isNull()) {
+            sqlite3_bind_null(stmt, index);
+        } else {
+            sqlite3_bind_text(stmt, index, val.toString().toUtf8().constData(), -1, SQLITE_TRANSIENT);
+        }
+    }
+
+    rc = sqlite3_step(stmt);
+    sqlite3_finalize(stmt);
+
+    if (rc != SQLITE_DONE && rc != SQLITE_ROW) {
+        qDebug() << "Safe SQL Step Error:" << sqlite3_errmsg(handler);
+        return false;
+    }
+
+    return true;
+}

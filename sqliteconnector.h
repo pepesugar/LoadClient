@@ -27,6 +27,7 @@ public:
     static SQLiteConnector* instance();
     void updateBase();
     QList<QVariantMap> execute(QString query);
+    bool executeSafe(QString query, const QList<QVariant> &args = {});
 };
 
 #endif // SQLITECONNECTOR_H

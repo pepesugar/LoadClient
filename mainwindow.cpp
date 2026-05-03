@@ -5,6 +5,7 @@
 #include "workconditionsdictionary.h"
 #include "departmentsdictionary.h"
 #include "groupdictionary.h"
+#include "powerdictionary.h"
 
 // Связываем: (КТО, КАКОЙ СИГНАЛ, КОМУ ОТВЕТИТЬ, КАКИМ СЛОТОМ)
 // QObject::connect(btn, SIGNAL(clicked()), this, SLOT(onBtnClicked()));
@@ -43,6 +44,9 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent)
     });
     dictionariesMenu->addAction("Группы", this, [this]() {
         this->dictButton<GroupDictionary>("Справочник групп");
+    });
+    dictionariesMenu->addAction("Ученые степени", this, [this]() {
+        this->dictButton<PowerDictionary>("Справочник ученых степеней");
     });
 
     menuBar->addMenu(dictionariesMenu);

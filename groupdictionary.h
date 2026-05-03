@@ -9,7 +9,6 @@ class GroupDictionary : public BaseDictionary
 
 private:
     void get() override;
-    void push() override;
     void addData() override;
     void removeData() override;
     void editData() override;

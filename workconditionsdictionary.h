@@ -2,6 +2,7 @@
 #define WORKCONDITIONSDICTIONARY_H
 
 #include "basedictionary.h"
+#include "universalentityform.h"
 
 class WorkConditionsDictionary : public BaseDictionary
 {
@@ -9,7 +10,6 @@ class WorkConditionsDictionary : public BaseDictionary
 
 private:
     void get() override;
-    void push() override;
     void addData() override;
     void removeData() override;
     void editData() override;

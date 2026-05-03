@@ -38,44 +38,56 @@ void DepartmentsDictionary::get()
     }
 }
 
-void DepartmentsDictionary::push()
-{
-
-}
-
 void DepartmentsDictionary::addData()
 {
-    // 1. Описываем поля (кроме ID, если он автоинкрементный)
     QList<FieldInfo> fields = {
         {"Институт:", FieldType::Text},
         {"Название кафедры:", FieldType::Text}
     };
 
-    // 2. Создаем и запускаем модальное окно
     UniversalEntityForm form(fields, this);
     if (form.exec() == QDialog::Accepted)
     {
         QList<QVariant> data = form.getValues();
-
-        QList<QStandardItem*> newRow;
-        newRow << new QStandardItem("NEW"); // Заглушка для ID
-        for (const auto &val : data)
-        {
-            newRow << new QStandardItem(val.toString());
+        if (conn->executeSafe("INSERT INTO DEPARTMENT (institute, name) VALUES (?, ?);", data)) {
+            get();
         }
-        model.appendRow(newRow);
-
-        // 4. TODO: Здесь вызывается SQL INSERT через ваш SQLiteConnector
-        // conn->execute("INSERT INTO DEPARTMENT (institute, name) VALUES (?, ?)", data);
     }
 }
 
 void DepartmentsDictionary::removeData()
 {
+    QModelIndex index = table->currentIndex();
+    if (!index.isValid()) return;
 
+    QVariant id = model.data(model.index(index.row(), 0));
+    if (conn->executeSafe("DELETE FROM DEPARTMENT WHERE department_id = ?;", {id})) {
+        get();
+    }
 }
 
 void DepartmentsDictionary::editData()
 {
+    QModelIndex index = table->currentIndex();
+    if (!index.isValid()) return;
 
+    int row = index.row();
+    QVariant id = model.data(model.index(row, 0));
+    QString oldInstitute = model.data(model.index(row, 1)).toString();
+    QString oldName = model.data(model.index(row, 2)).toString();
+
+    QList<FieldInfo> fields = {
+        {"Институт:", FieldType::Text},
+        {"Название кафедры:", FieldType::Text}
+    };
+
+    UniversalEntityForm form(fields, this);
+    if (form.exec() == QDialog::Accepted)
+    {
+        QList<QVariant> data = form.getValues();
+        data << id; 
+        if (conn->executeSafe("UPDATE DEPARTMENT SET institute = ?, name = ? WHERE department_id = ?;", data)) {
+            get();
+        }
+    }
 }

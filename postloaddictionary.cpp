@@ -41,22 +41,54 @@ void PostLoadDictionary::get()
     }
 }
 
-void PostLoadDictionary::push()
-{
-
-}
-
 void PostLoadDictionary::addData()
 {
+    QList<FieldInfo> fields = {
+        {"Должность:", FieldType::Text},
+        {"Минимальная ставка:", FieldType::Int},
+        {"Максимальная ставка:", FieldType::Int}
+    };
 
+    UniversalEntityForm form(fields, this);
+    if (form.exec() == QDialog::Accepted)
+    {
+        QList<QVariant> data = form.getValues();
+        if (conn->executeSafe("INSERT INTO POSTS (post_name, min_rate, max_rate) VALUES (?, ?, ?);", data)) {
+            get();
+        }
+    }
 }
 
 void PostLoadDictionary::removeData()
 {
+    QModelIndex index = table->currentIndex();
+    if (!index.isValid()) return;
 
+    QVariant id = model.data(model.index(index.row(), 0));
+    if (conn->executeSafe("DELETE FROM POSTS WHERE post_id = ?;", {id})) {
+        get();
+    }
 }
 
 void PostLoadDictionary::editData()
 {
+    QModelIndex index = table->currentIndex();
+    if (!index.isValid()) return;
 
+    QVariant id = model.data(model.index(index.row(), 0));
+    QList<FieldInfo> fields = {
+        {"Должность:", FieldType::Text},
+        {"Минимальная ставка:", FieldType::Int},
+        {"Максимальная ставка:", FieldType::Int}
+    };
+
+    UniversalEntityForm form(fields, this);
+    if (form.exec() == QDialog::Accepted)
+    {
+        QList<QVariant> data = form.getValues();
+        data << id;
+        if (conn->executeSafe("UPDATE POSTS SET post_name = ?, min_rate = ?, max_rate = ? WHERE post_id = ?;", data)) {
+            get();
+        }
+    }
 }

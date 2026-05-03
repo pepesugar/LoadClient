@@ -8,6 +8,8 @@
 #include <QStandardItemModel>
 #include <QTableView>
 #include <QHeaderView>
+#include <QMenu>
+#include <QAction>
 
 #include "sqliteconnector.h"
 
@@ -23,11 +25,13 @@ protected:
     QStandardItemModel model;
 
     virtual void get() = 0;  // Вызывается для получения данных из БД
-    virtual void push() = 0; // Вызывается для загрузки данных в БД
     virtual void addData() = 0; // Для добавления новых данных
     virtual void removeData() = 0; // Для удаления строки данных
     virtual void editData() = 0; // Для редактирования строки данных
     virtual void prepareTable();
+
+protected slots:
+    void showContextMenu(const QPoint &pos);
 
 public:
     BaseDictionary(QString windowName);
