@@ -45,7 +45,7 @@ void DepartmentsDictionary::addData()
         {"Название кафедры:", FieldType::Text}
     };
 
-    UniversalEntityForm form(fields, this);
+    UniversalEntityForm form(fields, "Добавление записи", this);
     if (form.exec() == QDialog::Accepted)
     {
         QList<QVariant> data = form.getValues();
@@ -77,11 +77,11 @@ void DepartmentsDictionary::editData()
     QString oldName = model.data(model.index(row, 2)).toString();
 
     QList<FieldInfo> fields = {
-        {"Институт:", FieldType::Text},
-        {"Название кафедры:", FieldType::Text}
+        {"Институт:", FieldType::Text, {}, {}, oldInstitute},
+        {"Название кафедры:", FieldType::Text, {}, {}, oldName}
     };
 
-    UniversalEntityForm form(fields, this);
+    UniversalEntityForm form(fields, "Редактирование записи", this);
     if (form.exec() == QDialog::Accepted)
     {
         QList<QVariant> data = form.getValues();

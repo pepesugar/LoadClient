@@ -57,7 +57,7 @@ void LearningPlanDictionary::addData()
         {"Специализация:", FieldType::List, specNames, specIds}
     };
 
-    UniversalEntityForm form(fields, this);
+    UniversalEntityForm form(fields, "Добавление записи", this);
     if (form.exec() == QDialog::Accepted)
     {
         QList<QVariant> data = form.getValues();
@@ -83,8 +83,14 @@ void LearningPlanDictionary::editData()
     QModelIndex index = table->currentIndex();
     if (!index.isValid()) return;
 
-    QVariant id = model.data(model.index(index.row(), 0));
+    int row = index.row();
+    QVariant id = model.data(model.index(row, 0));
+    QVariant oldYear = model.data(model.index(row, 1));
+    QVariant oldForm = model.data(model.index(row, 2));
     
+    auto currentSpecRes = conn->execute("SELECT specialisation FROM LEARNING_PLAN WHERE lp_id = " + id.toString());
+    QVariant oldSpecId = currentSpecRes.isEmpty() ? QVariant() : currentSpecRes[0]["specialisation"];
+
     auto specs = conn->execute("SELECT specialisation_id, name FROM SPECIALISATION;");
     QStringList specNames;
     QList<QVariant> specIds;
@@ -94,12 +100,12 @@ void LearningPlanDictionary::editData()
     }
 
     QList<FieldInfo> fields = {
-        {"Год:", FieldType::Int},
-        {"Форма обучения:", FieldType::Text},
-        {"Специализация:", FieldType::List, specNames, specIds}
+        {"Год:", FieldType::Int, {}, {}, oldYear},
+        {"Форма обучения:", FieldType::Text, {}, {}, oldForm},
+        {"Специализация:", FieldType::List, specNames, specIds, oldSpecId}
     };
 
-    UniversalEntityForm form(fields, this);
+    UniversalEntityForm form(fields, "Редактирование записи", this);
     if (form.exec() == QDialog::Accepted)
     {
         QList<QVariant> data = form.getValues();

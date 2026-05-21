@@ -11,6 +11,7 @@
 #include <QMainWindow>
 #include <QLabel>
 #include "basedictionary.h"
+#include "loaddistributor.h"
 
 class MainWindow : public QMainWindow
 {
@@ -18,6 +19,16 @@ class MainWindow : public QMainWindow
 
 private:
     QMdiArea* tabs;
+    QWidget* sidePanelContainer;
+    QVBoxLayout* sidePanelLayout;
+    static MainWindow* m_instance;
+
+protected:
+    void changeEvent(QEvent* event) override;
+
+public:
+    static MainWindow* instance() { return m_instance; }
+    void updateSidePanel(QWidget* widget);
 
     template <typename T>
     void dictButton(QString windowName)

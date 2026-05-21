@@ -15,6 +15,7 @@ struct FieldInfo {
     FieldType type;
     QStringList options = {}; // Для ComboBox
     QList<QVariant> optionIds = {}; // Скрытые ID для ComboBox
+    QVariant initialValue = QVariant(); 
 };
 
 class UniversalEntityForm : public QDialog
@@ -24,7 +25,7 @@ class UniversalEntityForm : public QDialog
 private:
     QList<QWidget*> inputs;
 public:
-    UniversalEntityForm(const QList<FieldInfo> &fields, QWidget *parent = nullptr);
+    UniversalEntityForm(const QList<FieldInfo> &fields, const QString &title = "Добавление записи", QWidget *parent = nullptr);
     QList<QVariant> getValues() const;
 };
 

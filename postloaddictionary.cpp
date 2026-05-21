@@ -49,7 +49,7 @@ void PostLoadDictionary::addData()
         {"Максимальная ставка:", FieldType::Int}
     };
 
-    UniversalEntityForm form(fields, this);
+    UniversalEntityForm form(fields, "Добавление записи", this);
     if (form.exec() == QDialog::Accepted)
     {
         QList<QVariant> data = form.getValues();
@@ -75,14 +75,19 @@ void PostLoadDictionary::editData()
     QModelIndex index = table->currentIndex();
     if (!index.isValid()) return;
 
-    QVariant id = model.data(model.index(index.row(), 0));
+    int row = index.row();
+    QVariant id = model.data(model.index(row, 0));
+    QString oldName = model.data(model.index(row, 1)).toString();
+    int oldMin = model.data(model.index(row, 2)).toInt();
+    int oldMax = model.data(model.index(row, 3)).toInt();
+
     QList<FieldInfo> fields = {
-        {"Должность:", FieldType::Text},
-        {"Минимальная ставка:", FieldType::Int},
-        {"Максимальная ставка:", FieldType::Int}
+        {"Должность:", FieldType::Text, {}, {}, oldName},
+        {"Минимальная ставка:", FieldType::Int, {}, {}, oldMin},
+        {"Максимальная ставка:", FieldType::Int, {}, {}, oldMax}
     };
 
-    UniversalEntityForm form(fields, this);
+    UniversalEntityForm form(fields, "Редактирование записи", this);
     if (form.exec() == QDialog::Accepted)
     {
         QList<QVariant> data = form.getValues();

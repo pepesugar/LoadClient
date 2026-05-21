@@ -53,7 +53,7 @@ void SpecializationDictionary::addData()
         {"Год стандарта:", FieldType::Text}
     };
 
-    UniversalEntityForm form(fields, this);
+    UniversalEntityForm form(fields, "Добавление записи", this);
     if (form.exec() == QDialog::Accepted)
     {
         QList<QVariant> data = form.getValues();
@@ -79,17 +79,23 @@ void SpecializationDictionary::editData()
     QModelIndex index = table->currentIndex();
     if (!index.isValid()) return;
 
-    QVariant id = model.data(model.index(index.row(), 0));
+    int row = index.row();
+    QVariant id = model.data(model.index(row, 0));
+    QString oldCode = model.data(model.index(row, 1)).toString();
+    QString oldName = model.data(model.index(row, 2)).toString();
+    int oldLevel = model.data(model.index(row, 3)).toInt();
+    QString oldStdNum = model.data(model.index(row, 4)).toString();
+    QString oldStdYear = model.data(model.index(row, 5)).toString();
     
     QList<FieldInfo> fields = {
-        {"Код:", FieldType::Text},
-        {"Название:", FieldType::Text},
-        {"Уровень (число):", FieldType::Int},
-        {"Номер стандарта:", FieldType::Text},
-        {"Год стандарта:", FieldType::Text}
+        {"Код:", FieldType::Text, {}, {}, oldCode},
+        {"Название:", FieldType::Text, {}, {}, oldName},
+        {"Уровень (число):", FieldType::Int, {}, {}, oldLevel},
+        {"Номер стандарта:", FieldType::Text, {}, {}, oldStdNum},
+        {"Год стандарта:", FieldType::Text, {}, {}, oldStdYear}
     };
 
-    UniversalEntityForm form(fields, this);
+    UniversalEntityForm form(fields, "Редактирование записи", this);
     if (form.exec() == QDialog::Accepted)
     {
         QList<QVariant> data = form.getValues();

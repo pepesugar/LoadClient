@@ -80,7 +80,93 @@ void SQLiteConnector::createSchema()
             "password TEXT NOT NULL, "
             "FOREIGN KEY(role) REFERENCES ROLE(role_id));");
 
-    // Добавим дефолтные роли если их нет
+    execute("CREATE TABLE IF NOT EXISTS DEPARTMENT ("
+            "department_id INTEGER PRIMARY KEY, "
+            "institute TEXT, "
+            "name TEXT NOT NULL);");
+
+    execute("CREATE TABLE IF NOT EXISTS SPECIALISATION ("
+            "specialisation_id INTEGER PRIMARY KEY AUTOINCREMENT, "
+            "code TEXT UNIQUE, "
+            "name TEXT NOT NULL, "
+            "level INTEGER, "
+            "standard_number TEXT, "
+            "standard_year TEXT);");
+
+    execute("CREATE TABLE IF NOT EXISTS LEARNING_PLAN ("
+            "lp_id INTEGER PRIMARY KEY AUTOINCREMENT, "
+            "lp_year TEXT, "
+            "learning_form TEXT, "
+            "specialisation INTEGER, "
+            "FOREIGN KEY(specialisation) REFERENCES SPECIALISATION(specialisation_id));");
+
+    execute("CREATE TABLE IF NOT EXISTS HOURS ("
+            "hours_id INTEGER PRIMARY KEY AUTOINCREMENT, "
+            "lectures REAL DEFAULT 0, "
+            "seminars REAL DEFAULT 0, "
+            "labs REAL DEFAULT 0, "
+            "tests REAL DEFAULT 0, "
+            "consult REAL DEFAULT 0, "
+            "exam REAL DEFAULT 0);");
+
+    execute("CREATE TABLE IF NOT EXISTS ATTEST_FORM ("
+            "af_id INTEGER PRIMARY KEY AUTOINCREMENT, "
+            "exam BOOLEAN DEFAULT 0, "
+            "midterm BOOLEAN DEFAULT 0, "
+            "course_work BOOLEAN DEFAULT 0, "
+            "pract_work BOOLEAN DEFAULT 0);");
+
+    execute("CREATE TABLE IF NOT EXISTS DISCIPLINE ("
+            "discipline_id INTEGER PRIMARY KEY AUTOINCREMENT, "
+            "discipline_name TEXT NOT NULL, "
+            "attest_form INTEGER, "
+            "learning_plan INTEGER, "
+            "hours INTEGER, "
+            "course INTEGER, "
+            "semester INTEGER, "
+            "FOREIGN KEY(attest_form) REFERENCES ATTEST_FORM(af_id), "
+            "FOREIGN KEY(learning_plan) REFERENCES LEARNING_PLAN(lp_id), "
+            "FOREIGN KEY(hours) REFERENCES HOURS(hours_id));");
+
+    execute("CREATE TABLE IF NOT EXISTS \"GROUP\" ("
+            "group_id INTEGER PRIMARY KEY AUTOINCREMENT, "
+            "name TEXT NOT NULL, "
+            "learning_plan_id INTEGER, "
+            "FOREIGN KEY(learning_plan_id) REFERENCES LEARNING_PLAN(lp_id));");
+
+    execute("CREATE TABLE IF NOT EXISTS POSTS ("
+            "post_id INTEGER PRIMARY KEY AUTOINCREMENT, "
+            "post_name TEXT UNIQUE NOT NULL, "
+            "min_rate INTEGER, "
+            "max_rate INTEGER);");
+
+    execute("CREATE TABLE IF NOT EXISTS CONDITIONS ("
+            "conditions_id INTEGER PRIMARY KEY AUTOINCREMENT, "
+            "name TEXT UNIQUE NOT NULL);");
+
+    execute("CREATE TABLE IF NOT EXISTS LECTURER ("
+            "lecturer_id INTEGER PRIMARY KEY AUTOINCREMENT, "
+            "user_id INTEGER, "
+            "department_id INTEGER, "
+            "post_id INTEGER, "
+            "conditions_id INTEGER, "
+            "FOREIGN KEY(user_id) REFERENCES USER(user_id), "
+            "FOREIGN KEY(department_id) REFERENCES DEPARTMENT(department_id), "
+            "FOREIGN KEY(post_id) REFERENCES POSTS(post_id), "
+            "FOREIGN KEY(conditions_id) REFERENCES CONDITIONS(conditions_id));");
+
+    execute("CREATE TABLE IF NOT EXISTS LOAD ("
+            "lecturer_id INTEGER, "
+            "group_id INTEGER, "
+            "discipline_id INTEGER, "
+            "hours_id INTEGER, "
+            "PRIMARY KEY (discipline_id, group_id), "
+            "FOREIGN KEY(lecturer_id) REFERENCES LECTURER(lecturer_id), "
+            "FOREIGN KEY(group_id) REFERENCES \"GROUP\"(group_id), "
+            "FOREIGN KEY(discipline_id) REFERENCES DISCIPLINE(discipline_id), "
+            "FOREIGN KEY(hours_id) REFERENCES HOURS(hours_id));");
+
+    // Добавим дефоттные роли если их нет
     auto rolesCount = execute("SELECT count(*) as count FROM ROLE;");
     if (!rolesCount.isEmpty() && rolesCount[0]["count"].toInt() == 0) {
         execute("INSERT INTO ROLE (role_name) VALUES ('Администратор'), ('Пользователь');");

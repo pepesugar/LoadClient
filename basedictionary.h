@@ -10,6 +10,7 @@
 #include <QHeaderView>
 #include <QMenu>
 #include <QAction>
+#include <QPushButton>
 
 #include "sqliteconnector.h"
 
@@ -23,6 +24,10 @@ protected:
     QVBoxLayout* mainLayout;
     QTableView* table;
     QStandardItemModel model;
+    
+    QWidget* sidePanelButtons;
+    QPushButton* editSideButton;
+    QPushButton* deleteSideButton;
 
     virtual void get() = 0;  // Вызывается для получения данных из БД
     virtual void addData() = 0; // Для добавления новых данных
@@ -35,6 +40,7 @@ protected slots:
 
 public:
     BaseDictionary(QString windowName);
+    QWidget* getSidePanelButtons() { return sidePanelButtons; }
 };
 
 #endif // BASEDICTIONARY_H

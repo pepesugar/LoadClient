@@ -74,7 +74,7 @@ void GroupDictionary::addData()
         {"Студентов 6 курс:", FieldType::Int}
     };
 
-    UniversalEntityForm form(fields, this);
+    UniversalEntityForm form(fields, "Добавление записи", this);
     if (form.exec() == QDialog::Accepted) {
         QList<QVariant> values = form.getValues();
         QString name = values[0].toString();
@@ -159,19 +159,17 @@ void GroupDictionary::editData()
 
     // 2. Формируем поля (подгружаем текущие значения из таблицы модели)
     QList<FieldInfo> fields = {
-        {"Название группы:", FieldType::Text},
-        {"Учебный план:", FieldType::List, planNames, planIds},
-        {"Студентов 1 курс:", FieldType::Int},
-        {"Студентов 2 курс:", FieldType::Int},
-        {"Студентов 3 курс:", FieldType::Int},
-        {"Студентов 4 курс:", FieldType::Int},
-        {"Студентов 5 курс:", FieldType::Int},
-        {"Студентов 6 курс:", FieldType::Int}
+        {"Название группы:", FieldType::Text, {}, {}, model.data(model.index(row, 1))},
+        {"Учебный план:", FieldType::List, planNames, planIds, conn->execute("SELECT learning_plan_id FROM \"GROUP\" WHERE group_id = " + groupId.toString() + ";").value(0)["learning_plan_id"]},
+        {"Студентов 1 курс:", FieldType::Int, {}, {}, model.data(model.index(row, 4))},
+        {"Студентов 2 курс:", FieldType::Int, {}, {}, model.data(model.index(row, 5))},
+        {"Студентов 3 курс:", FieldType::Int, {}, {}, model.data(model.index(row, 6))},
+        {"Студентов 4 курс:", FieldType::Int, {}, {}, model.data(model.index(row, 7))},
+        {"Студентов 5 курс:", FieldType::Int, {}, {}, model.data(model.index(row, 8))},
+        {"Студентов 6 курс:", FieldType::Int, {}, {}, model.data(model.index(row, 9))}
     };
 
-    UniversalEntityForm form(fields, this);
-    // TODO: Здесь можно было бы добавить предзаполнение формы текущими значениями, 
-    // но UniversalEntityForm пока этого не поддерживает.
+    UniversalEntityForm form(fields, "Редактирование записи", this);
     
     if (form.exec() == QDialog::Accepted) {
         QList<QVariant> values = form.getValues();

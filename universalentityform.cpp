@@ -1,9 +1,9 @@
 #include "universalentityform.h"
 
-UniversalEntityForm::UniversalEntityForm(const QList<FieldInfo> &fields, QWidget *parent) : QDialog(parent)
+UniversalEntityForm::UniversalEntityForm(const QList<FieldInfo> &fields, const QString &title, QWidget *parent) : QDialog(parent)
 {
-    setWindowTitle("Добавление записи");
-    auto *layout = new QFormLayout(this); // Выравнивание компонентов формы
+    setWindowTitle(title);
+    auto *layout = new QFormLayout(this);
 
     for (const auto &info : fields) {
         QWidget *input = nullptr;
@@ -12,16 +12,29 @@ UniversalEntityForm::UniversalEntityForm(const QList<FieldInfo> &fields, QWidget
             if (info.type == FieldType::Password) {
                 le->setEchoMode(QLineEdit::Password);
             }
+            if (info.initialValue.isValid()) {
+                le->setText(info.initialValue.toString());
+            }
             input = le;
         } else if (info.type == FieldType::Int) {
             auto *sb = new QSpinBox(this);
             sb->setMaximum(100000);
+            if (info.initialValue.isValid()) {
+                sb->setValue(info.initialValue.toInt());
+            }
             input = sb;
         } else if (info.type == FieldType::List) {
             auto *cb = new QComboBox(this);
+            int initialIndex = -1;
             for (int i = 0; i < info.options.size(); ++i) {
                 QVariant id = (i < info.optionIds.size()) ? info.optionIds[i] : i;
                 cb->addItem(info.options[i], id);
+                if (info.initialValue.isValid() && id == info.initialValue) {
+                    initialIndex = i;
+                }
+            }
+            if (initialIndex != -1) {
+                cb->setCurrentIndex(initialIndex);
             }
             input = cb;
         }

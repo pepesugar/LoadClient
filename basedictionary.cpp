@@ -1,4 +1,5 @@
 #include "basedictionary.h"
+#include "mainwindow.h"
 #include <QPushButton>
 
 BaseDictionary::BaseDictionary(QString windowName)
@@ -8,9 +9,24 @@ BaseDictionary::BaseDictionary(QString windowName)
     container = new QWidget(this);
     mainLayout = new QVBoxLayout();
 
-    auto *addButton = new QPushButton("Добавить запись", this);
+    sidePanelButtons = new QWidget();
+    auto* sideLayout = new QVBoxLayout(sidePanelButtons);
+    sideLayout->setAlignment(Qt::AlignTop);
+
+    auto* addButton = new QPushButton("Добавить запись", sidePanelButtons);
+    editSideButton = new QPushButton("Редактировать", sidePanelButtons);
+    deleteSideButton = new QPushButton("Удалить", sidePanelButtons);
+
+    editSideButton->setEnabled(false);
+    deleteSideButton->setEnabled(false);
+
     connect(addButton, &QPushButton::clicked, this, &BaseDictionary::addData);
-    mainLayout->addWidget(addButton);
+    connect(editSideButton, &QPushButton::clicked, this, &BaseDictionary::editData);
+    connect(deleteSideButton, &QPushButton::clicked, this, &BaseDictionary::removeData);
+
+    sideLayout->addWidget(addButton);
+    sideLayout->addWidget(editSideButton);
+    sideLayout->addWidget(deleteSideButton);
 
     container->setLayout(mainLayout);
     setWidget(container);
@@ -19,12 +35,19 @@ BaseDictionary::BaseDictionary(QString windowName)
 void BaseDictionary::prepareTable()
 {
     table->setModel(&model);
+    table->setEditTriggers(QAbstractItemView::NoEditTriggers);
     table->horizontalHeader()->setSectionResizeMode(QHeaderView::ResizeToContents);
     table->horizontalHeader()->setStretchLastSection(true);
     table->verticalHeader()->hide();
 
     table->setContextMenuPolicy(Qt::CustomContextMenu);
     connect(table, &QTableView::customContextMenuRequested, this, &BaseDictionary::showContextMenu);
+
+    connect(table->selectionModel(), &QItemSelectionModel::selectionChanged, this, [this]() {
+        bool selected = table->selectionModel()->hasSelection();
+        editSideButton->setEnabled(selected);
+        deleteSideButton->setEnabled(selected);
+    });
 }
 
 void BaseDictionary::showContextMenu(const QPoint &pos)

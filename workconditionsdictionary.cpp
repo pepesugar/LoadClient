@@ -45,7 +45,7 @@ void WorkConditionsDictionary::addData()
         {"Условие трудоустройства:", FieldType::Text}
     };
 
-    UniversalEntityForm form(fields, this);
+    UniversalEntityForm form(fields, "Добавление записи", this);
     if (form.exec() == QDialog::Accepted)
     {
         QList<QVariant> data = form.getValues();
@@ -71,12 +71,15 @@ void WorkConditionsDictionary::editData()
     QModelIndex index = table->currentIndex();
     if (!index.isValid()) return;
 
-    QVariant id = model.data(model.index(index.row(), 0));
+    int row = index.row();
+    QVariant id = model.data(model.index(row, 0));
+    QString oldName = model.data(model.index(row, 1)).toString();
+
     QList<FieldInfo> fields = {
-        {"Условие трудоустройства:", FieldType::Text}
+        {"Условие трудоустройства:", FieldType::Text, {}, {}, oldName}
     };
 
-    UniversalEntityForm form(fields, this);
+    UniversalEntityForm form(fields, "Редактирование записи", this);
     if (form.exec() == QDialog::Accepted)
     {
         QList<QVariant> data = form.getValues();

@@ -44,7 +44,7 @@ void FinancingSourcesDictionary::addData()
         {"Краткое название:", FieldType::Text}
     };
 
-    UniversalEntityForm form(fields, this);
+    UniversalEntityForm form(fields, "Добавление записи", this);
     if (form.exec() == QDialog::Accepted)
     {
         QList<QVariant> data = form.getValues();
@@ -70,13 +70,17 @@ void FinancingSourcesDictionary::editData()
     QModelIndex index = table->currentIndex();
     if (!index.isValid()) return;
 
-    QVariant id = model.data(model.index(index.row(), 0));
+    int row = index.row();
+    QVariant id = model.data(model.index(row, 0));
+    QString oldName = model.data(model.index(row, 1)).toString();
+    QString oldShort = model.data(model.index(row, 2)).toString();
+
     QList<FieldInfo> fields = {
-        {"Полное название:", FieldType::Text},
-        {"Краткое название:", FieldType::Text}
+        {"Полное название:", FieldType::Text, {}, {}, oldName},
+        {"Краткое название:", FieldType::Text, {}, {}, oldShort}
     };
 
-    UniversalEntityForm form(fields, this);
+    UniversalEntityForm form(fields, "Редактирование записи", this);
     if (form.exec() == QDialog::Accepted)
     {
         QList<QVariant> data = form.getValues();

@@ -9,12 +9,18 @@
 #include "financingsourcesdictionary.h"
 #include "learningplandictionary.h"
 #include "specializationdictionary.h"
+#include "userdictionary.h"
+#include "loaddistributor.h"
+#include <QEvent>
+
+MainWindow* MainWindow::m_instance = nullptr;
 
 // Связываем: (КТО, КАКОЙ СИГНАЛ, КОМУ ОТВЕТИТЬ, КАКИМ СЛОТОМ)
 // QObject::connect(btn, SIGNAL(clicked()), this, SLOT(onBtnClicked()));
 
 MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent)
 {
+    m_instance = this;
     /* ПОДГОТОВКА */
     SQLiteConnector* connector = SQLiteConnector::instance();
 
@@ -60,8 +66,17 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent)
     dictionariesMenu->addAction("Направления подготовки", this, [this]() {
         this->dictButton<SpecializationDictionary>("Справочник направлений подготовки");
     });
+    dictionariesMenu->addAction("Физические лица", this, [this]() {
+        this->dictButton<UserDictionary>("Справочник физических лиц");
+    });
 
     menuBar->addMenu(dictionariesMenu);
+
+    auto loadMenu = new QMenu("Нагрузка");
+    loadMenu->addAction("Распределение нагрузки", this, [this]() {
+        this->dictButton<LoadDistributor>("Распределение учебной нагрузки");
+    });
+    menuBar->addMenu(loadMenu);
 
     auto viewMenu = new QMenu("Вид");
     viewMenu->addAction("Режим вкладок", this, SLOT(setTabbedView()));
@@ -77,16 +92,78 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent)
     setCentralWidget(tabs);
     tabs->setTabsClosable(true);
 
+    connect(tabs, &QMdiArea::subWindowActivated, this, [this](QMdiSubWindow *window) {
+        if (window) {
+            BaseDictionary *dict = qobject_cast<BaseDictionary*>(window);
+            LoadDistributor *dist = qobject_cast<LoadDistributor*>(window);
+            if (dict) {
+                updateSidePanel(dict->getSidePanelButtons());
+            } else if (dist) {
+                updateSidePanel(dist->getSidePanelButtons());
+            } else {
+                updateSidePanel(nullptr);
+            }
+        } else {
+            updateSidePanel(nullptr);
+        }
+    });
+
     // Режим вкладок по умолчанию
     tabs->setViewMode(QMdiArea::TabbedView);
 
     /* ЛЕВАЯ ПАНЕЛЬ */
 
-    auto leftPanel = new QDockWidget(this);
+    auto leftPanel = new QDockWidget("Панель управления", this);
     addDockWidget(Qt::LeftDockWidgetArea, leftPanel);
     leftPanel->setFeatures(QDockWidget::NoDockWidgetFeatures);
+    
+    leftPanel->setSizePolicy(QSizePolicy::Minimum, QSizePolicy::Preferred);
 
-    auto label = new QLabel(leftPanel);
+    sidePanelContainer = new QWidget(leftPanel);
+    sidePanelLayout = new QVBoxLayout(sidePanelContainer);
+    sidePanelLayout->setAlignment(Qt::AlignTop);
+    
+    sidePanelLayout->setSizeConstraint(QLayout::SetFixedSize);
+    
+    leftPanel->setWidget(sidePanelContainer);
+}
+
+void MainWindow::updateSidePanel(QWidget* widget)
+{
+    QLayoutItem *item;
+    while ((item = sidePanelLayout->takeAt(0)) != nullptr) {
+        if (item->widget()) {
+            item->widget()->setParent(nullptr);
+            item->widget()->hide();
+        }
+        delete item;
+    }
+    
+    if (widget) {
+        sidePanelLayout->addWidget(widget);
+        widget->show();
+    }
+}
+
+void MainWindow::changeEvent(QEvent* event)
+{
+    if (event->type() == QEvent::ActivationChange) {
+        if (isActiveWindow()) {
+             QMdiSubWindow *activeSub = tabs->activeSubWindow();
+             if (activeSub) {
+                 BaseDictionary *dict = qobject_cast<BaseDictionary*>(activeSub);
+                 LoadDistributor *dist = qobject_cast<LoadDistributor*>(activeSub);
+                 if (dict) {
+                     updateSidePanel(dict->getSidePanelButtons());
+                 } else if (dist) {
+                     updateSidePanel(dist->getSidePanelButtons());
+                 } else {
+                     updateSidePanel(nullptr);
+                 }
+             }
+        }
+    }
+    QMainWindow::changeEvent(event);
 }
 
 void MainWindow::addHumanButton()
@@ -110,8 +187,7 @@ void MainWindow::addHumanButton()
         {"Пароль", FieldType::Password}
     };
 
-    UniversalEntityForm form(fields, this);
-    form.setWindowTitle("Добавление пользователя");
+    UniversalEntityForm form(fields, "Добавление пользователя", this);
 
     if (form.exec() == QDialog::Accepted) {
         QList<QVariant> values = form.getValues();
