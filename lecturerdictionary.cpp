@@ -100,7 +100,7 @@ void LecturerDictionary::addData()
         {"Источник финансирования:", FieldType::List, financingNames, financingIds}
     };
 
-    UniversalEntityForm form(fields, this);
+    UniversalEntityForm form(fields, "Добавление преподавателя", this);
     if (form.exec() == QDialog::Accepted)
     {
         QList<QVariant> data = form.getValues();
@@ -169,7 +169,7 @@ void LecturerDictionary::editData()
         {"Источник финансирования:", FieldType::List, financingNames, financingIds}
     };
 
-    UniversalEntityForm form(fields, this);
+    UniversalEntityForm form(fields, "Редактирование преподавателя", this);
     if (form.exec() == QDialog::Accepted)
     {
         QList<QVariant> data = form.getValues();

@@ -42,7 +42,7 @@ void TitleDictionary::addData()
         {"Звание:", FieldType::Text}
     };
 
-    UniversalEntityForm form(fields, this);
+    UniversalEntityForm form(fields, "Добавление звания", this);
     if (form.exec() == QDialog::Accepted)
     {
         QList<QVariant> data = form.getValues();
@@ -73,7 +73,7 @@ void TitleDictionary::editData()
         {"Звание:", FieldType::Text}
     };
 
-    UniversalEntityForm form(fields, this);
+    UniversalEntityForm form(fields, "Редактирование звания", this);
     if (form.exec() == QDialog::Accepted)
     {
         QList<QVariant> data = form.getValues();
