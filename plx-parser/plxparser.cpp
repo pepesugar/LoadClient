@@ -67,7 +67,7 @@ bool PlxParser::parse(const QString &filePath)
                     semData.hoursBreakdown[workName] += value;
                 }
             } else if (name == "План") {
-                planInfo["year"] = attrs.value("ГодНачалаПодготовки").toString();
+                // Год теперь устанавливается через setYear
             } else if (name == "ООП") {
                 planInfo["spec_code"] = attrs.value("Шифр").toString();
                 planInfo["spec_name"] = attrs.value("Название").toString();
@@ -77,21 +77,6 @@ bool PlxParser::parse(const QString &filePath)
             } else if (name == "Документ") {
                 planInfo["edu_level"] = attrs.value("КодУровняОбразования").toInt();
                 planInfo["learning_form"] = attrs.value("КодФормыОбучения").toInt();
-                QString lastName = attrs.value("LastName").toString();
-                QStringList parts = lastName.split(' ');
-                if (parts.size() >= 3) {
-                    QString specYear = parts[2].left(4);
-                    planInfo["spec_name"] = planInfo["spec_name"].toString() + " " + specYear;
-                }
-                
-                QString lastWrite = attrs.value("LastWrite").toString();
-                if (!lastWrite.isEmpty()) {
-                    QString datePart = lastWrite.split(' ').at(0);
-                    QString yearPart = datePart.split('.').last();
-                    if (yearPart.length() == 4) {
-                        planInfo["year"] = yearPart;
-                    }
-                }
             }
         }
     }
@@ -103,6 +88,12 @@ bool PlxParser::parse(const QString &filePath)
 
     return true;
 }
+
+void PlxParser::setYear(const QString &year)
+{
+    planInfo["year"] = year;
+}
+
 
 bool PlxParser::saveToDatabase()
 {

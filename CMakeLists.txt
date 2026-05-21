@@ -27,6 +27,7 @@ add_executable(nir6client_att2
   specializationdictionary.h specializationdictionary.cpp
   lecturerdictionary.h lecturerdictionary.cpp
   titledictionary.h titledictionary.cpp
+  plx-parser/plxparser.h plx-parser/plxparser.cpp
   mainwindow.cpp
   mainwindow.h
   universalentityform.h universalentityform.cpp

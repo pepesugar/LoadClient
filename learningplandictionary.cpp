@@ -1,4 +1,7 @@
 #include "learningplandictionary.h"
+#include "plx-parser/plxparser.h"
+#include <QFileDialog>
+#include <QMessageBox>
 
 LearningPlanDictionary::LearningPlanDictionary(QString windowName) : BaseDictionary(windowName)
 {
@@ -43,26 +46,32 @@ void LearningPlanDictionary::get()
 
 void LearningPlanDictionary::addData()
 {
-    auto specs = conn->execute("SELECT specialisation_id, name FROM SPECIALISATION;");
-    QStringList specNames;
-    QList<QVariant> specIds;
-    for (const auto &s : specs) {
-        specNames << s["name"].toString();
-        specIds << s["specialisation_id"];
-    }
-
     QList<FieldInfo> fields = {
-        {"Год:", FieldType::Int},
-        {"Форма обучения:", FieldType::Text},
-        {"Специализация:", FieldType::List, specNames, specIds}
+        {"Год:", FieldType::Int}
     };
 
     UniversalEntityForm form(fields, this);
+    form.setWindowTitle("Импорт учебного плана");
+
     if (form.exec() == QDialog::Accepted)
     {
-        QList<QVariant> data = form.getValues();
-        if (conn->executeSafe("INSERT INTO LEARNING_PLAN (lp_year, learning_form, specialisation) VALUES (?, ?, ?);", data)) {
-            get();
+        QString year = form.getValues()[0].toString();
+        
+        QString filePath = QFileDialog::getOpenFileName(this, "Выберите учебный план", "", "Планы (*.plx)");
+        if (filePath.isEmpty()) return;
+
+        PlxParser parser;
+        parser.setYear(year);
+        
+        if (parser.parse(filePath)) {
+            if (parser.saveToDatabase()) {
+                QMessageBox::information(this, "Успех", "Учебный план успешно импортирован");
+                get();
+            } else {
+                QMessageBox::critical(this, "Ошибка", "Не удалось сохранить данные в базу");
+            }
+        } else {
+            QMessageBox::critical(this, "Ошибка", "Ошибка при парсинге файла");
         }
     }
 }
@@ -84,27 +93,20 @@ void LearningPlanDictionary::editData()
     if (!index.isValid()) return;
 
     QVariant id = model.data(model.index(index.row(), 0));
-    
-    auto specs = conn->execute("SELECT specialisation_id, name FROM SPECIALISATION;");
-    QStringList specNames;
-    QList<QVariant> specIds;
-    for (const auto &s : specs) {
-        specNames << s["name"].toString();
-        specIds << s["specialisation_id"];
-    }
+    QVariant currentYear = model.data(model.index(index.row(), 1));
 
     QList<FieldInfo> fields = {
-        {"Год:", FieldType::Int},
-        {"Форма обучения:", FieldType::Text},
-        {"Специализация:", FieldType::List, specNames, specIds}
+        {"Год:", FieldType::Int}
     };
 
     UniversalEntityForm form(fields, this);
+    form.setWindowTitle("Редактирование учебного плана");
+    // Примечание: UniversalEntityForm пока не поддерживает установку начального значения
+    
     if (form.exec() == QDialog::Accepted)
     {
-        QList<QVariant> data = form.getValues();
-        data << id;
-        if (conn->executeSafe("UPDATE LEARNING_PLAN SET lp_year = ?, learning_form = ?, specialisation = ? WHERE lp_id = ?;", data)) {
+        QVariant newYear = form.getValues()[0];
+        if (conn->executeSafe("UPDATE LEARNING_PLAN SET lp_year = ? WHERE lp_id = ?;", {newYear, id})) {
             get();
         }
     }

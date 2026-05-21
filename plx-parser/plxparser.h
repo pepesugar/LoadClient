@@ -28,6 +28,7 @@ public:
     PlxParser();
     bool parse(const QString &filePath);
     bool saveToDatabase();
+    void setYear(const QString &year);
 
 private:
     QList<QPair<int, QString>> departments;
