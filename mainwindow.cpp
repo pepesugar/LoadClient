@@ -9,6 +9,8 @@
 #include "financingsourcesdictionary.h"
 #include "learningplandictionary.h"
 #include "specializationdictionary.h"
+#include "lecturerdictionary.h"
+#include "titledictionary.h"
 
 // Связываем: (КТО, КАКОЙ СИГНАЛ, КОМУ ОТВЕТИТЬ, КАКИМ СЛОТОМ)
 // QObject::connect(btn, SIGNAL(clicked()), this, SLOT(onBtnClicked()));
@@ -51,6 +53,9 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent)
     dictionariesMenu->addAction("Ученые степени", this, [this]() {
         this->dictButton<PowerDictionary>("Справочник ученых степеней");
     });
+    dictionariesMenu->addAction("Ученые звания", this, [this]() {
+        this->dictButton<TitleDictionary>("Справочник ученых званий");
+    });
     dictionariesMenu->addAction("Источники финансирования", this, [this]() {
         this->dictButton<FinancingSourcesDictionary>("Справочник источников финансирования");
     });
@@ -59,6 +64,9 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent)
     });
     dictionariesMenu->addAction("Направления подготовки", this, [this]() {
         this->dictButton<SpecializationDictionary>("Справочник направлений подготовки");
+    });
+    dictionariesMenu->addAction("Преподаватели", this, [this]() {
+        this->dictButton<LecturerDictionary>("Справочник преподавателей");
     });
 
     menuBar->addMenu(dictionariesMenu);
