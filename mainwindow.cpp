@@ -11,6 +11,8 @@
 #include "specializationdictionary.h"
 #include "userdictionary.h"
 #include "loaddistributor.h"
+#include "lecturerdictionary.h"
+#include "titledictionary.h"
 #include <QEvent>
 
 MainWindow* MainWindow::m_instance = nullptr;
@@ -57,6 +59,9 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent)
     dictionariesMenu->addAction("Ученые степени", this, [this]() {
         this->dictButton<PowerDictionary>("Справочник ученых степеней");
     });
+    dictionariesMenu->addAction("Ученые звания", this, [this]() {
+        this->dictButton<TitleDictionary>("Справочник ученых званий");
+    });
     dictionariesMenu->addAction("Источники финансирования", this, [this]() {
         this->dictButton<FinancingSourcesDictionary>("Справочник источников финансирования");
     });
@@ -68,6 +73,9 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent)
     });
     dictionariesMenu->addAction("Физические лица", this, [this]() {
         this->dictButton<UserDictionary>("Справочник физических лиц");
+    });
+    dictionariesMenu->addAction("Преподаватели", this, [this]() {
+        this->dictButton<LecturerDictionary>("Справочник преподавателей");
     });
 
     menuBar->addMenu(dictionariesMenu);

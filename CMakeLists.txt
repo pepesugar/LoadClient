@@ -24,16 +24,17 @@ add_executable(nir6client_att2
   powerdictionary.h powerdictionary.cpp
   financingsourcesdictionary.h financingsourcesdictionary.cpp
   learningplandictionary.h learningplandictionary.cpp
-   specializationdictionary.h specializationdictionary.cpp
-   userdictionary.h userdictionary.cpp
-   loaddistributor.h loaddistributor.cpp
-   loaddistributormodel.h loaddistributormodel.cpp
-   teacherdelegate.h teacherdelegate.cpp
-   mainwindow.cpp
-
+  specializationdictionary.h specializationdictionary.cpp
+  lecturerdictionary.h lecturerdictionary.cpp
+  titledictionary.h titledictionary.cpp
+  userdictionary.h userdictionary.cpp
+  loaddistributor.h loaddistributor.cpp
+  loaddistributormodel.h loaddistributormodel.cpp
+  teacherdelegate.h teacherdelegate.cpp
+  plx-parser/plxparser.h plx-parser/plxparser.cpp
+  mainwindow.cpp
   mainwindow.h
   universalentityform.h universalentityform.cpp
-  plx-parser/plxparser.h plx-parser/plxparser.cpp
 )
 target_link_libraries(nir6client_att2 PRIVATE Qt6::Core Qt6::Widgets sqlite3)
 

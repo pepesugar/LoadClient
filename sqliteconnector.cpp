@@ -142,18 +142,40 @@ void SQLiteConnector::createSchema()
 
     execute("CREATE TABLE IF NOT EXISTS CONDITIONS ("
             "conditions_id INTEGER PRIMARY KEY AUTOINCREMENT, "
-            "name TEXT UNIQUE NOT NULL);");
+            "condition_name TEXT UNIQUE NOT NULL);");
+
+    execute("CREATE TABLE IF NOT EXISTS POWERS ("
+            "power_id INTEGER PRIMARY KEY AUTOINCREMENT, "
+            "power_name TEXT UNIQUE NOT NULL);");
+
+    execute("CREATE TABLE IF NOT EXISTS TITLES ("
+            "title_id INTEGER PRIMARY KEY AUTOINCREMENT, "
+            "title_name TEXT UNIQUE NOT NULL);");
+
+    execute("CREATE TABLE IF NOT EXISTS FINANCING_SOURCES ("
+            "financing_id INTEGER PRIMARY KEY AUTOINCREMENT, "
+            "financing_name TEXT UNIQUE NOT NULL, "
+            "short_name TEXT);");
 
     execute("CREATE TABLE IF NOT EXISTS LECTURER ("
             "lecturer_id INTEGER PRIMARY KEY AUTOINCREMENT, "
-            "user_id INTEGER, "
-            "department_id INTEGER, "
+            "user_id INTEGER NOT NULL, "
+            "power_id INTEGER, "
             "post_id INTEGER, "
+            "title_id INTEGER, "
+            "stavka REAL, "
             "conditions_id INTEGER, "
+            "department_id INTEGER, "
+            "employment_date TEXT, "
+            "unemployment_date TEXT, "
+            "financing_id INTEGER, "
             "FOREIGN KEY(user_id) REFERENCES USER(user_id), "
-            "FOREIGN KEY(department_id) REFERENCES DEPARTMENT(department_id), "
+            "FOREIGN KEY(power_id) REFERENCES POWERS(power_id), "
             "FOREIGN KEY(post_id) REFERENCES POSTS(post_id), "
-            "FOREIGN KEY(conditions_id) REFERENCES CONDITIONS(conditions_id));");
+            "FOREIGN KEY(title_id) REFERENCES TITLES(title_id), "
+            "FOREIGN KEY(conditions_id) REFERENCES CONDITIONS(conditions_id), "
+            "FOREIGN KEY(department_id) REFERENCES DEPARTMENT(department_id), "
+            "FOREIGN KEY(financing_id) REFERENCES FINANCING_SOURCES(financing_id));");
 
     execute("CREATE TABLE IF NOT EXISTS LOAD ("
             "lecturer_id INTEGER, "
@@ -166,7 +188,7 @@ void SQLiteConnector::createSchema()
             "FOREIGN KEY(discipline_id) REFERENCES DISCIPLINE(discipline_id), "
             "FOREIGN KEY(hours_id) REFERENCES HOURS(hours_id));");
 
-    // Добавим дефоттные роли если их нет
+    // Добавим дефолтные роли если их нет
     auto rolesCount = execute("SELECT count(*) as count FROM ROLE;");
     if (!rolesCount.isEmpty() && rolesCount[0]["count"].toInt() == 0) {
         execute("INSERT INTO ROLE (role_name) VALUES ('Администратор'), ('Пользователь');");
