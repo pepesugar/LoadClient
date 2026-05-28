@@ -13,6 +13,9 @@
 #include "loaddistributor.h"
 #include "lecturerdictionary.h"
 #include "titledictionary.h"
+#include "disciplinedictionary.h"
+#include "learningformdictionary.h"
+#include "attestformdictionary.h"
 #include <QEvent>
 
 MainWindow* MainWindow::m_instance = nullptr;
@@ -68,6 +71,12 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent)
     dictionariesMenu->addAction("Учебные планы", this, [this]() {
         this->dictButton<LearningPlanDictionary>("Справочник учебных планов");
     });
+    dictionariesMenu->addAction("Формы обучения", this, [this]() {
+        this->dictButton<LearningFormDictionary>("Справочник форм обучения");
+    });
+    dictionariesMenu->addAction("Дисциплины", this, [this]() {
+        this->dictButton<DisciplineDictionary>("Справочник дисциплин");
+    });
     dictionariesMenu->addAction("Направления подготовки", this, [this]() {
         this->dictButton<SpecializationDictionary>("Справочник направлений подготовки");
     });
@@ -76,6 +85,9 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent)
     });
     dictionariesMenu->addAction("Преподаватели", this, [this]() {
         this->dictButton<LecturerDictionary>("Справочник преподавателей");
+    });
+    dictionariesMenu->addAction("Формы аттестации", this, [this]() {
+        this->dictButton<AttestFormDictionary>("Справочник форм аттестации");
     });
 
     menuBar->addMenu(dictionariesMenu);

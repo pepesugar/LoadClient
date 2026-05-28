@@ -56,18 +56,21 @@ void FinancingSourcesDictionary::addData()
 
 void FinancingSourcesDictionary::removeData()
 {
-    QModelIndex index = table->currentIndex();
+    QModelIndex index = currentSourceIndex();
     if (!index.isValid()) return;
 
     QVariant id = model.data(model.index(index.row(), 0));
-    if (conn->executeSafe("DELETE FROM FINANCING_SOURCES WHERE financing_id = ?;", {id})) {
-        get();
-    }
+    if (deleteRecord(id)) get();
+}
+
+bool FinancingSourcesDictionary::deleteRecord(const QVariant& id)
+{
+    return conn->executeSafe("DELETE FROM FINANCING_SOURCES WHERE financing_id = ?;", {id});
 }
 
 void FinancingSourcesDictionary::editData()
 {
-    QModelIndex index = table->currentIndex();
+    QModelIndex index = currentSourceIndex();
     if (!index.isValid()) return;
 
     int row = index.row();

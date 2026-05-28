@@ -54,18 +54,21 @@ void TitleDictionary::addData()
 
 void TitleDictionary::removeData()
 {
-    QModelIndex index = table->currentIndex();
+    QModelIndex index = currentSourceIndex();
     if (!index.isValid()) return;
 
     QVariant id = model.data(model.index(index.row(), 0));
-    if (conn->executeSafe("DELETE FROM TITLES WHERE title_id = ?;", {id})) {
-        get();
-    }
+    if (deleteRecord(id)) get();
+}
+
+bool TitleDictionary::deleteRecord(const QVariant& id)
+{
+    return conn->executeSafe("DELETE FROM TITLES WHERE title_id = ?;", {id});
 }
 
 void TitleDictionary::editData()
 {
-    QModelIndex index = table->currentIndex();
+    QModelIndex index = currentSourceIndex();
     if (!index.isValid()) return;
 
     QVariant id = model.data(model.index(index.row(), 0));

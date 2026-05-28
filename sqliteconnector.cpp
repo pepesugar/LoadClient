@@ -1,4 +1,5 @@
 #include "sqliteconnector.h"
+#include <QMetaType>
 
 SQLiteConnector::SQLiteConnector()
 {
@@ -32,19 +33,8 @@ SQLiteConnector::SQLiteConnector()
         return;
     }
 
-    // "Умная" проверка наличия таблиц
-    // Вместо простой проверки существования файла (QFile::exists),
-    // мы опрашиваем саму БД, есть ли в ней нужная схема.
-    QString checkQuery = "SELECT name FROM sqlite_master WHERE type='table' AND name='CONDITIONS';";
-    auto tables = this->execute(checkQuery);
-
-    if (tables.isEmpty()) {
-        // Если файл есть, но таблицы нет (был пустой или битый) — создаем заново
-        qDebug() << "Таблица CONDITIONS не найдена в файле. Запускаю создание схемы...";
-        this->createSchema();
-    } else {
-        qDebug() << "База данных успешно подключена, структура подтверждена.";
-    }
+    qDebug() << "Запускаю создание/обновление схемы...";
+    this->createSchema();
 
     qDebug() << "Экземпляр Singleton готов к работе.";
 }
@@ -111,10 +101,19 @@ void SQLiteConnector::createSchema()
 
     execute("CREATE TABLE IF NOT EXISTS ATTEST_FORM ("
             "af_id INTEGER PRIMARY KEY AUTOINCREMENT, "
-            "exam BOOLEAN DEFAULT 0, "
-            "midterm BOOLEAN DEFAULT 0, "
-            "course_work BOOLEAN DEFAULT 0, "
-            "pract_work BOOLEAN DEFAULT 0);");
+            "af_name TEXT UNIQUE NOT NULL);");
+
+    execute("CREATE TABLE IF NOT EXISTS WORK_KIND ("
+            "work_kind_id INTEGER PRIMARY KEY, "
+            "work_kind_name TEXT UNIQUE NOT NULL);");
+
+    execute("CREATE TABLE IF NOT EXISTS ATTEST_FORM_ITEM ("
+            "afi_id INTEGER PRIMARY KEY AUTOINCREMENT, "
+            "af_id INTEGER NOT NULL, "
+            "work_kind_id INTEGER NOT NULL, "
+            "FOREIGN KEY(af_id) REFERENCES ATTEST_FORM(af_id), "
+            "FOREIGN KEY(work_kind_id) REFERENCES WORK_KIND(work_kind_id), "
+            "UNIQUE(af_id, work_kind_id));");
 
     execute("CREATE TABLE IF NOT EXISTS DISCIPLINE ("
             "discipline_id INTEGER PRIMARY KEY AUTOINCREMENT, "
@@ -244,6 +243,59 @@ QList<QVariantMap> SQLiteConnector::execute(QString query)
         qDebug() << "Запрос выполнен успешно, но данных нет:" << query;
     }
 
+    return results;
+}
+
+QList<QVariantMap> SQLiteConnector::execute(QString query, const QList<QVariant> &args)
+{
+    QList<QVariantMap> results;
+    sqlite3_stmt *stmt = nullptr;
+
+    QByteArray utf8Query = query.toUtf8();
+
+    int rc = sqlite3_prepare_v2(handler, utf8Query.constData(), -1, &stmt, nullptr);
+    if (rc != SQLITE_OK) {
+        qDebug() << "SQL Param Execute Error:" << sqlite3_errmsg(handler) << "in query:" << query;
+        return results;
+    }
+
+    for (int i = 0; i < args.size(); ++i) {
+        int idx = i + 1;
+        QVariant val = args[i];
+        if (val.isNull()) {
+            sqlite3_bind_null(stmt, idx);
+        } else if (val.typeId() == QMetaType::Int || val.typeId() == QMetaType::UInt ||
+                   val.typeId() == QMetaType::LongLong || val.typeId() == QMetaType::ULongLong) {
+            sqlite3_bind_int64(stmt, idx, val.toLongLong());
+        } else if (val.typeId() == QMetaType::Double) {
+            sqlite3_bind_double(stmt, idx, val.toDouble());
+        } else {
+            QByteArray utf8 = val.toString().toUtf8();
+            sqlite3_bind_text(stmt, idx, utf8.constData(), utf8.size(), SQLITE_TRANSIENT);
+        }
+    }
+
+    int columnCount = sqlite3_column_count(stmt);
+    while (sqlite3_step(stmt) == SQLITE_ROW) {
+        QVariantMap row;
+        for (int i = 0; i < columnCount; ++i) {
+            QString colName = QString::fromUtf8(sqlite3_column_name(stmt, i));
+            int type = sqlite3_column_type(stmt, i);
+            if (type == SQLITE_INTEGER) {
+                row[colName] = sqlite3_column_int64(stmt, i);
+            } else if (type == SQLITE_FLOAT) {
+                row[colName] = sqlite3_column_double(stmt, i);
+            } else if (type == SQLITE_NULL) {
+                row[colName] = QVariant();
+            } else {
+                const char* val = (const char*)sqlite3_column_text(stmt, i);
+                row[colName] = QString::fromUtf8(val ? val : "");
+            }
+        }
+        results.append(row);
+    }
+
+    sqlite3_finalize(stmt);
     return results;
 }
 

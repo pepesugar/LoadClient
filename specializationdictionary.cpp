@@ -65,18 +65,21 @@ void SpecializationDictionary::addData()
 
 void SpecializationDictionary::removeData()
 {
-    QModelIndex index = table->currentIndex();
+    QModelIndex index = currentSourceIndex();
     if (!index.isValid()) return;
 
     QVariant id = model.data(model.index(index.row(), 0));
-    if (conn->executeSafe("DELETE FROM SPECIALISATION WHERE specialisation_id = ?;", {id})) {
-        get();
-    }
+    if (deleteRecord(id)) get();
+}
+
+bool SpecializationDictionary::deleteRecord(const QVariant& id)
+{
+    return conn->executeSafe("DELETE FROM SPECIALISATION WHERE specialisation_id = ?;", {id});
 }
 
 void SpecializationDictionary::editData()
 {
-    QModelIndex index = table->currentIndex();
+    QModelIndex index = currentSourceIndex();
     if (!index.isValid()) return;
 
     int row = index.row();

@@ -53,18 +53,21 @@ void PowerDictionary::addData()
 
 void PowerDictionary::removeData()
 {
-    QModelIndex index = table->currentIndex();
+    QModelIndex index = currentSourceIndex();
     if (!index.isValid()) return;
 
     QVariant id = model.data(model.index(index.row(), 0));
-    if (conn->executeSafe("DELETE FROM POWERS WHERE power_id = ?;", {id})) {
-        get();
-    }
+    if (deleteRecord(id)) get();
+}
+
+bool PowerDictionary::deleteRecord(const QVariant& id)
+{
+    return conn->executeSafe("DELETE FROM POWERS WHERE power_id = ?;", {id});
 }
 
 void PowerDictionary::editData()
 {
-    QModelIndex index = table->currentIndex();
+    QModelIndex index = currentSourceIndex();
     if (!index.isValid()) return;
 
     int row = index.row();

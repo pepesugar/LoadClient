@@ -125,21 +125,22 @@ void GroupDictionary::addData()
 
 void GroupDictionary::removeData()
 {
-    QModelIndex index = table->currentIndex();
+    QModelIndex index = currentSourceIndex();
     if (!index.isValid()) return;
 
     QVariant id = model.data(model.index(index.row(), 0));
-    
-    // Сначала удаляем зависимости, потом саму группу
+    if (deleteRecord(id)) get();
+}
+
+bool GroupDictionary::deleteRecord(const QVariant& id)
+{
     conn->executeSafe("DELETE FROM STUDENTS_BY_GROUP WHERE group_id = ?;", {id});
-    if (conn->executeSafe("DELETE FROM \"GROUP\" WHERE group_id = ?;", {id})) {
-        get();
-    }
+    return conn->executeSafe("DELETE FROM \"GROUP\" WHERE group_id = ?;", {id});
 }
 
 void GroupDictionary::editData()
 {
-    QModelIndex index = table->currentIndex();
+    QModelIndex index = currentSourceIndex();
     if (!index.isValid()) return;
 
     int row = index.row();

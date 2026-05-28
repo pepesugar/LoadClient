@@ -9,9 +9,16 @@ BaseDictionary::BaseDictionary(QString windowName)
     container = new QWidget(this);
     mainLayout = new QVBoxLayout();
 
+    proxyModel = new DictionaryFilterProxy(this);
+    proxyModel->setFilterCaseSensitivity(Qt::CaseInsensitive);
+
     sidePanelButtons = new QWidget();
     auto* sideLayout = new QVBoxLayout(sidePanelButtons);
     sideLayout->setAlignment(Qt::AlignTop);
+
+    filterInput = new QLineEdit(sidePanelButtons);
+    filterInput->setPlaceholderText("Поиск...");
+    sideLayout->addWidget(filterInput);
 
     auto* addButton = new QPushButton("Добавить запись", sidePanelButtons);
     editSideButton = new QPushButton("Редактировать", sidePanelButtons);
@@ -22,7 +29,11 @@ BaseDictionary::BaseDictionary(QString windowName)
 
     connect(addButton, &QPushButton::clicked, this, &BaseDictionary::addData);
     connect(editSideButton, &QPushButton::clicked, this, &BaseDictionary::editData);
-    connect(deleteSideButton, &QPushButton::clicked, this, &BaseDictionary::removeData);
+    connect(deleteSideButton, &QPushButton::clicked, this, &BaseDictionary::removeSelectedData);
+
+    connect(filterInput, &QLineEdit::textChanged, this, [this](const QString& text) {
+        proxyModel->setFilterFixedString(text);
+    });
 
     sideLayout->addWidget(addButton);
     sideLayout->addWidget(editSideButton);
@@ -34,10 +45,14 @@ BaseDictionary::BaseDictionary(QString windowName)
 
 void BaseDictionary::prepareTable()
 {
-    table->setModel(&model);
+    proxyModel->setSourceModel(&model);
+    table->setModel(proxyModel);
+    table->setSortingEnabled(true);
     table->setEditTriggers(QAbstractItemView::NoEditTriggers);
-    table->horizontalHeader()->setSectionResizeMode(QHeaderView::ResizeToContents);
+    table->setSelectionMode(QAbstractItemView::ExtendedSelection);
+    table->horizontalHeader()->setSectionResizeMode(QHeaderView::Interactive);
     table->horizontalHeader()->setStretchLastSection(true);
+    table->resizeColumnsToContents();
     table->verticalHeader()->hide();
 
     table->setContextMenuPolicy(Qt::CustomContextMenu);
@@ -48,6 +63,30 @@ void BaseDictionary::prepareTable()
         editSideButton->setEnabled(selected);
         deleteSideButton->setEnabled(selected);
     });
+}
+
+QModelIndex BaseDictionary::currentSourceIndex() const
+{
+    QModelIndex idx = table->currentIndex();
+    if (!idx.isValid()) return idx;
+    return proxyModel->mapToSource(idx);
+}
+
+void BaseDictionary::removeSelectedData()
+{
+    auto selectedRows = table->selectionModel()->selectedRows();
+    if (selectedRows.isEmpty()) return;
+
+    QList<QVariant> ids;
+    for (const auto& proxyIdx : selectedRows) {
+        QModelIndex srcIdx = proxyModel->mapToSource(proxyIdx);
+        ids << model.data(model.index(srcIdx.row(), 0));
+    }
+
+    for (const auto& id : ids) {
+        deleteRecord(id);
+    }
+    get();
 }
 
 void BaseDictionary::showContextMenu(const QPoint &pos)

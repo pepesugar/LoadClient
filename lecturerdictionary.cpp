@@ -112,18 +112,21 @@ void LecturerDictionary::addData()
 
 void LecturerDictionary::removeData()
 {
-    QModelIndex index = table->currentIndex();
+    QModelIndex index = currentSourceIndex();
     if (!index.isValid()) return;
 
     QVariant id = model.data(model.index(index.row(), 0));
-    if (conn->executeSafe("DELETE FROM LECTURER WHERE lecturer_id = ?;", {id})) {
-        get();
-    }
+    if (deleteRecord(id)) get();
+}
+
+bool LecturerDictionary::deleteRecord(const QVariant& id)
+{
+    return conn->executeSafe("DELETE FROM LECTURER WHERE lecturer_id = ?;", {id});
 }
 
 void LecturerDictionary::editData()
 {
-    QModelIndex index = table->currentIndex();
+    QModelIndex index = currentSourceIndex();
     if (!index.isValid()) return;
 
     QVariant id = model.data(model.index(index.row(), 0));

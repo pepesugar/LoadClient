@@ -57,18 +57,21 @@ void WorkConditionsDictionary::addData()
 
 void WorkConditionsDictionary::removeData()
 {
-    QModelIndex index = table->currentIndex();
+    QModelIndex index = currentSourceIndex();
     if (!index.isValid()) return;
 
     QVariant id = model.data(model.index(index.row(), 0));
-    if (conn->executeSafe("DELETE FROM CONDITIONS WHERE conditions_id = ?;", {id})) {
-        get();
-    }
+    if (deleteRecord(id)) get();
+}
+
+bool WorkConditionsDictionary::deleteRecord(const QVariant& id)
+{
+    return conn->executeSafe("DELETE FROM CONDITIONS WHERE conditions_id = ?;", {id});
 }
 
 void WorkConditionsDictionary::editData()
 {
-    QModelIndex index = table->currentIndex();
+    QModelIndex index = currentSourceIndex();
     if (!index.isValid()) return;
 
     int row = index.row();

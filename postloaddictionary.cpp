@@ -61,18 +61,21 @@ void PostLoadDictionary::addData()
 
 void PostLoadDictionary::removeData()
 {
-    QModelIndex index = table->currentIndex();
+    QModelIndex index = currentSourceIndex();
     if (!index.isValid()) return;
 
     QVariant id = model.data(model.index(index.row(), 0));
-    if (conn->executeSafe("DELETE FROM POSTS WHERE post_id = ?;", {id})) {
-        get();
-    }
+    if (deleteRecord(id)) get();
+}
+
+bool PostLoadDictionary::deleteRecord(const QVariant& id)
+{
+    return conn->executeSafe("DELETE FROM POSTS WHERE post_id = ?;", {id});
 }
 
 void PostLoadDictionary::editData()
 {
-    QModelIndex index = table->currentIndex();
+    QModelIndex index = currentSourceIndex();
     if (!index.isValid()) return;
 
     int row = index.row();

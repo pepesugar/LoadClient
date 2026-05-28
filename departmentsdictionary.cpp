@@ -57,18 +57,21 @@ void DepartmentsDictionary::addData()
 
 void DepartmentsDictionary::removeData()
 {
-    QModelIndex index = table->currentIndex();
+    QModelIndex index = currentSourceIndex();
     if (!index.isValid()) return;
 
     QVariant id = model.data(model.index(index.row(), 0));
-    if (conn->executeSafe("DELETE FROM DEPARTMENT WHERE department_id = ?;", {id})) {
-        get();
-    }
+    if (deleteRecord(id)) get();
+}
+
+bool DepartmentsDictionary::deleteRecord(const QVariant& id)
+{
+    return conn->executeSafe("DELETE FROM DEPARTMENT WHERE department_id = ?;", {id});
 }
 
 void DepartmentsDictionary::editData()
 {
-    QModelIndex index = table->currentIndex();
+    QModelIndex index = currentSourceIndex();
     if (!index.isValid()) return;
 
     int row = index.row();

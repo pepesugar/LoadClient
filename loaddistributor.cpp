@@ -50,7 +50,9 @@ LoadDistributor::LoadDistributor(QString windowName, QWidget *parent) : QMdiSubW
 
 void LoadDistributor::prepareTable()
 {
-    table->horizontalHeader()->setSectionResizeMode(QHeaderView::ResizeToContents);
+    table->horizontalHeader()->setSectionResizeMode(QHeaderView::Interactive);
+    table->horizontalHeader()->setStretchLastSection(true);
+    table->resizeColumnsToContents();
     table->setEditTriggers(QAbstractItemView::NoEditTriggers);
 }
 

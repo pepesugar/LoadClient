@@ -2,6 +2,11 @@
 #include "plx-parser/plxparser.h"
 #include <QFileDialog>
 #include <QMessageBox>
+#include <QHBoxLayout>
+#include <QPushButton>
+#include <QSpinBox>
+#include <QLineEdit>
+#include <QDialogButtonBox>
 
 LearningPlanDictionary::LearningPlanDictionary(QString windowName) : BaseDictionary(windowName)
 {
@@ -28,41 +33,60 @@ void LearningPlanDictionary::get()
     model.setHorizontalHeaderLabels({"ID", "Год", "Форма обучения", "Специализация"});
 
     for (const QVariantMap &row : std::as_const(data)) {
-        QString id = row["lp_id"].toString();
-        QString year = row["lp_year"].toString();
-        QString form = row["learning_form"].toString();
-        QString spec = row["name"].toString();
+        QList<QStandardItem*> items;
+        items << new QStandardItem(row["lp_id"].toString());
+        items << new QStandardItem(row["lp_year"].toString());
+        items << new QStandardItem(row["learning_form"].toString());
+        items << new QStandardItem(row["name"].toString());
 
-        QStandardItem* itemId = new QStandardItem(id);
-        QStandardItem* itemYear = new QStandardItem(year);
-        QStandardItem* itemForm = new QStandardItem(form);
-        QStandardItem* itemSpec = new QStandardItem(spec);
+        items[0]->setFlags(items[0]->flags() & ~Qt::ItemIsEditable);
 
-        itemId->setFlags(itemId->flags() & ~Qt::ItemIsEditable);
-
-        model.appendRow({itemId, itemYear, itemForm, itemSpec});
+        model.appendRow(items);
     }
 }
 
 void LearningPlanDictionary::addData()
 {
-    QList<FieldInfo> fields = {
-        {"Год:", FieldType::Int}
-    };
+    QDialog dialog(this);
+    dialog.setWindowTitle("Импорт учебного плана");
+    auto *layout = new QFormLayout(&dialog);
 
-    UniversalEntityForm form(fields, "Импорт учебного плана", this);
+    auto *yearInput = new QSpinBox(&dialog);
+    yearInput->setMaximum(100000);
+    layout->addRow("Год:", yearInput);
 
-    if (form.exec() == QDialog::Accepted)
+    auto *fileRow = new QWidget(&dialog);
+    auto *fileLayout = new QHBoxLayout(fileRow);
+    fileLayout->setContentsMargins(0, 0, 0, 0);
+    auto *pathEdit = new QLineEdit(&dialog);
+    pathEdit->setReadOnly(true);
+    auto *browseBtn = new QPushButton("Обзор...", &dialog);
+    fileLayout->addWidget(pathEdit);
+    fileLayout->addWidget(browseBtn);
+    layout->addRow("Файл плана:", fileRow);
+
+    QString selectedPath;
+    connect(browseBtn, &QPushButton::clicked, [&]() {
+        QString filePath = QFileDialog::getOpenFileName(&dialog, "Выберите учебный план", "", "Планы (*.plx)");
+        if (!filePath.isEmpty()) {
+            pathEdit->setText(filePath);
+            selectedPath = filePath;
+        }
+    });
+
+    auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
+    connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+    connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+    layout->addRow(buttons);
+
+    if (dialog.exec() == QDialog::Accepted && !selectedPath.isEmpty())
     {
-        QString year = form.getValues()[0].toString();
-        
-        QString filePath = QFileDialog::getOpenFileName(this, "Выберите учебный план", "", "Планы (*.plx)");
-        if (filePath.isEmpty()) return;
+        QString year = QString::number(yearInput->value());
 
         PlxParser parser;
         parser.setYear(year);
-        
-        if (parser.parse(filePath)) {
+
+        if (parser.parse(selectedPath)) {
             if (parser.saveToDatabase()) {
                 QMessageBox::information(this, "Успех", "Учебный план успешно импортирован");
                 get();
@@ -77,18 +101,41 @@ void LearningPlanDictionary::addData()
 
 void LearningPlanDictionary::removeData()
 {
-    QModelIndex index = table->currentIndex();
+    QModelIndex index = currentSourceIndex();
     if (!index.isValid()) return;
 
     QVariant id = model.data(model.index(index.row(), 0));
-    if (conn->executeSafe("DELETE FROM LEARNING_PLAN WHERE lp_id = ?;", {id})) {
-        get();
-    }
+
+    auto reply = QMessageBox::question(this, "Подтверждение",
+        "Удалить учебный план и все связанные с ним дисциплины, группы и распределения?",
+        QMessageBox::Yes | QMessageBox::No);
+    if (reply != QMessageBox::Yes) return;
+
+    deleteRecord(id);
+    get();
+}
+
+bool LearningPlanDictionary::deleteRecord(const QVariant& id)
+{
+    conn->execute("BEGIN TRANSACTION;");
+
+    conn->executeSafe("DELETE FROM LOAD WHERE discipline_id IN "
+                      "(SELECT discipline_id FROM DISCIPLINE WHERE learning_plan = ?);", {id});
+
+    conn->executeSafe("DELETE FROM DISCIPLINE WHERE learning_plan = ?;", {id});
+
+    conn->executeSafe("DELETE FROM \"GROUP\" WHERE learning_plan_id = ?;", {id});
+
+    conn->executeSafe("DELETE FROM LEARNING_PLAN WHERE lp_id = ?;", {id});
+
+    conn->execute("COMMIT;");
+
+    return true;
 }
 
 void LearningPlanDictionary::editData()
 {
-    QModelIndex index = table->currentIndex();
+    QModelIndex index = currentSourceIndex();
     if (!index.isValid()) return;
 
     QVariant id = model.data(model.index(index.row(), 0));
