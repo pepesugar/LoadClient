@@ -344,3 +344,34 @@ bool SQLiteConnector::executeSafe(QString query, const QList<QVariant> &args)
     sqlite3_finalize(stmt);
     return true;
 }
+
+int SQLiteConnector::getOrCreateHours(double lectures, double seminars, double labs, double tests, double consult, double exam)
+{
+    qDebug() << "[SQLiteConnector] getOrCreateHours:" << lectures << seminars << labs << tests << consult << exam;
+    QString selectQuery = "SELECT hours_id FROM HOURS WHERE "
+                          "ABS(lectures - ?) < 0.001 AND "
+                          "ABS(seminars - ?) < 0.001 AND "
+                          "ABS(labs - ?) < 0.001 AND "
+                          "ABS(tests - ?) < 0.001 AND "
+                          "ABS(consult - ?) < 0.001 AND "
+                          "ABS(exam - ?) < 0.001;";
+    
+    QList<QVariant> args = {lectures, seminars, labs, tests, consult, exam};
+    auto results = execute(selectQuery, args);
+    
+    if (!results.isEmpty()) {
+        return results.first()["hours_id"].toInt();
+    }
+    
+    QString insertQuery = "INSERT INTO HOURS (lectures, seminars, labs, tests, consult, exam) "
+                          "VALUES (?, ?, ?, ?, ?, ?);";
+    
+    if (executeSafe(insertQuery, args)) {
+        auto lastId = execute("SELECT last_insert_rowid() as id;");
+        if (!lastId.isEmpty()) {
+            return lastId.first()["id"].toInt();
+        }
+    }
+    
+    return -1;
+}

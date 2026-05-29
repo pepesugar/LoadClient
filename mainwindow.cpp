@@ -1,5 +1,6 @@
 #include "mainwindow.h"
 
+#include "hoursdictionary.h"
 #include "postloaddictionary.h"
 #include "sqliteconnector.h"
 #include "workconditionsdictionary.h"
@@ -80,6 +81,9 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent)
     });
     dictionariesMenu->addAction("Дисциплины", this, [this]() {
         this->dictButton<DisciplineDictionary>("Справочник дисциплин");
+    });
+    dictionariesMenu->addAction("Часы", this, [this]() {
+        this->dictButton<HoursDictionary>("Справочник часов");
     });
 
     menuBar->addMenu(dictionariesMenu);

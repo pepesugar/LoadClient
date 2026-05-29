@@ -136,14 +136,10 @@ bool LearningPlanDictionary::deleteRecord(const QVariant& id)
     conn->executeSafe("DELETE FROM LOAD WHERE discipline_id IN "
                       "(SELECT discipline_id FROM DISCIPLINE WHERE learning_plan = ?);", {id});
 
-    // 2. Удаляем часы, связанные с дисциплинами этого плана
-    conn->executeSafe("DELETE FROM HOURS WHERE hours_id IN "
-                      "(SELECT hours FROM DISCIPLINE WHERE learning_plan = ?);", {id});
-
-    // 3. Удаляем дисциплины
+    // 2. Удаляем дисциплины
     conn->executeSafe("DELETE FROM DISCIPLINE WHERE learning_plan = ?;", {id});
 
-    // 4. Удаляем нагрузку, связанную с группами этого плана
+    // 3. Удаляем нагрузку, связанную с группами этого плана
     conn->executeSafe("DELETE FROM LOAD WHERE group_id IN "
                       "(SELECT group_id FROM \"GROUP\" WHERE learning_plan_id = ?);", {id});
 

@@ -16,12 +16,11 @@ int main(int argc, char *argv[])
 
     std::cout << "Parsing file: " << filePath.toStdString() << std::endl;
     if (parser.parse(filePath)) {
-        std::cout << "Parsing successful. Saving to database..." << std::endl;
+        std::cout << "Parsing successful." << std::endl;
         if (parser.saveToDatabase()) {
-            std::cout << "Data saved successfully." << std::endl;
+            std::cout << "Data saved successfully to database." << std::endl;
         } else {
             std::cerr << "Failed to save data to database." << std::endl;
-            return 1;
         }
     } else {
         std::cerr << "Failed to parse XML." << std::endl;

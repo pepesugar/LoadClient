@@ -32,6 +32,7 @@ public:
     QList<QVariantMap> execute(QString query);
     QList<QVariantMap> execute(QString query, const QList<QVariant> &args);
     bool executeSafe(QString query, const QList<QVariant> &args = {});
+    int getOrCreateHours(double lectures, double seminars, double labs, double tests, double consult, double exam);
 };
 
 #endif // SQLITECONNECTOR_H

@@ -29,6 +29,7 @@ add_executable(nir6client_att2
   titledictionary.h titledictionary.cpp
   userdictionary.h userdictionary.cpp
   disciplinedictionary.h disciplinedictionary.cpp
+  hoursdictionary.h hoursdictionary.cpp
   loaddistributor.h loaddistributor.cpp
   loaddistributormodel.h loaddistributormodel.cpp
   teacherdelegate.h teacherdelegate.cpp
