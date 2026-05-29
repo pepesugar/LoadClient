@@ -29,7 +29,7 @@ BaseDictionary::BaseDictionary(QString windowName)
 
     connect(addButton, &QPushButton::clicked, this, &BaseDictionary::addData);
     connect(editSideButton, &QPushButton::clicked, this, &BaseDictionary::editData);
-    connect(deleteSideButton, &QPushButton::clicked, this, &BaseDictionary::removeSelectedData);
+    connect(deleteSideButton, &QPushButton::clicked, this, &BaseDictionary::removeData);
 
     connect(filterInput, &QLineEdit::textChanged, this, [this](const QString& text) {
         proxyModel->setFilterFixedString(text);

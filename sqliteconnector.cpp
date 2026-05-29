@@ -59,7 +59,17 @@ void SQLiteConnector::updateBase()
 void SQLiteConnector::createSchema()
 {
     // Тут импорт схемы с сервера
-    execute("CREATE TABLE IF NOT EXISTS ROLE (role_id INTEGER PRIMARY KEY AUTOINCREMENT, role_name TEXT UNIQUE NOT NULL);");
+    execute("CREATE TABLE IF NOT EXISTS ROLE (role_id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT UNIQUE NOT NULL);");
+    // Проверка старой схемы
+    auto columns = execute("PRAGMA table_info(ROLE);");
+    bool hasRoleName = false;
+    for (const auto& col : columns) {
+        if (col["name"].toString() == "role_name") hasRoleName = true;
+    }
+    if (!hasRoleName) {
+        execute("ALTER TABLE ROLE ADD COLUMN role_name TEXT;");
+        execute("UPDATE ROLE SET role_name = name;");
+    }
     execute("CREATE TABLE IF NOT EXISTS USER ("
             "user_id INTEGER PRIMARY KEY AUTOINCREMENT, "
             "role INTEGER, "
@@ -190,7 +200,7 @@ void SQLiteConnector::createSchema()
     // Добавим дефолтные роли если их нет
     auto rolesCount = execute("SELECT count(*) as count FROM ROLE;");
     if (!rolesCount.isEmpty() && rolesCount[0]["count"].toInt() == 0) {
-        execute("INSERT INTO ROLE (role_name) VALUES ('Администратор'), ('Пользователь');");
+        execute("INSERT INTO ROLE (name, role_name) VALUES ('Администратор', 'Администратор'), ('Пользователь', 'Пользователь');");
     }
 }
 

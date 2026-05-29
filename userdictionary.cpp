@@ -13,8 +13,8 @@ UserDictionary::UserDictionary(QString windowName) : BaseDictionary(windowName)
 void UserDictionary::get()
 {
     auto users = conn->execute(
-        "SELECT u.user_id, u.role, u.surname, u.name, u.third_name, u.email "
-        "FROM USER u;"
+        "SELECT u.user_id, r.role_name, u.surname, u.name, u.third_name, u.email "
+        "FROM USER u LEFT JOIN ROLE r ON u.role = r.role_id;"
     );
 
     if (users.isEmpty())
@@ -24,13 +24,13 @@ void UserDictionary::get()
 
     model.clear();
     model.setColumnCount(6);
-    model.setHorizontalHeaderLabels({"ID", "Роль (ID)", "Фамилия", "Имя", "Отчество", "Email"});
+    model.setHorizontalHeaderLabels({"ID", "Роль", "Фамилия", "Имя", "Отчество", "Email"});
 
     for (const QVariantMap &row : std::as_const(users))
     {
         QList<QStandardItem*> items = {
             new QStandardItem(row["user_id"].toString()),
-            new QStandardItem(row["role"].toString()),
+            new QStandardItem(row["role_name"].toString()),
             new QStandardItem(row["surname"].toString()),
             new QStandardItem(row["name"].toString()),
             new QStandardItem(row["third_name"].toString()),
@@ -44,19 +44,19 @@ void UserDictionary::get()
 
 void UserDictionary::addData()
 {
-    auto rolesData = conn->execute("SELECT role_id FROM ROLE;");
+    auto rolesData = conn->execute("SELECT role_id, role_name FROM ROLE;");
     QStringList roleNames;
     QList<QVariant> roleIds;
     for (const auto& row : rolesData) {
         roleIds << row["role_id"];
-        roleNames << row["role_id"].toString();
+        roleNames << row["role_name"].toString();
     }
 
     QList<FieldInfo> fields = {
         {"Фамилия:", FieldType::Text},
         {"Имя:", FieldType::Text},
         {"Отчество:", FieldType::Text},
-        {"Роль (ID):", FieldType::List, roleNames, roleIds},
+        {"Роль:", FieldType::List, roleNames, roleIds},
         {"Email:", FieldType::Text},
         {"Пароль:", FieldType::Password}
     };
@@ -110,13 +110,13 @@ void UserDictionary::editData()
     
     QVariantMap user = userData.first();
 
-    auto rolesData = conn->execute("SELECT role_id FROM ROLE;");
+    auto rolesData = conn->execute("SELECT role_id, role_name FROM ROLE;");
     QStringList roleNames;
     QList<QVariant> roleIds;
     int currentRoleIndex = -1;
     for (int i = 0; i < rolesData.size(); ++i) {
         roleIds << rolesData[i]["role_id"];
-        roleNames << rolesData[i]["role_id"].toString();
+        roleNames << rolesData[i]["role_name"].toString();
         if (roleIds.last() == user["role"]) {
             currentRoleIndex = i;
         }
@@ -126,7 +126,7 @@ void UserDictionary::editData()
         {"Фамилия:", FieldType::Text, {}, {}, user["surname"]},
         {"Имя:", FieldType::Text, {}, {}, user["name"]},
         {"Отчество:", FieldType::Text, {}, {}, user["third_name"]},
-        {"Роль (ID):", FieldType::List, roleNames, roleIds, currentRoleIndex},
+        {"Роль:", FieldType::List, roleNames, roleIds, currentRoleIndex},
         {"Email:", FieldType::Text, {}, {}, user["email"]},
         {"Новый пароль (оставьте пустым, если не меняется):", FieldType::Password}
     };

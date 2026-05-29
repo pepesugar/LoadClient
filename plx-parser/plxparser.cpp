@@ -1,10 +1,10 @@
 #include "plxparser.h"
+#include "../sqliteconnector.h"
 #include <QFile>
 #include <QDebug>
+#include <QXmlStreamReader>
 
-PlxParser::PlxParser()
-{
-}
+PlxParser::PlxParser() {}
 
 bool PlxParser::parse(const QString &filePath)
 {
@@ -12,115 +12,116 @@ bool PlxParser::parse(const QString &filePath)
     workKinds.clear();
     disciplinesMap.clear();
     structuredDisciplines.clear();
+    disciplineAttestations.clear();
     planInfo.clear();
     rawPlanEntries.clear();
 
+    qDebug() << "[PlxParser] Starting parse of:" << filePath;
     parseXml(filePath);
 
-    if (!rawPlanEntries.isEmpty())
+    qDebug() << "[PlxParser] XML parsing finished. Raw entries:" << rawPlanEntries.size();
+    if (!rawPlanEntries.isEmpty()) {
         processPlanEntries();
-
+    }
     return true;
 }
 
 void PlxParser::parseXml(const QString &filePath)
 {
     QFile file(filePath);
-    if (!file.open(QIODevice::ReadOnly)) {
-        qDebug() << "Failed to open file:" << filePath;
-        return;
-    }
+    if (!file.open(QIODevice::ReadOnly)) return;
 
     QXmlStreamReader xml(&file);
-
-    QString currentElement;
-    QString discCodeStr, discName;
-    int course = 1, semester = 1;
-    QStringList currentAttestations;
     QStringList elementStack;
+    int currentCourse = 1;
+    int currentSemester = 1;
 
     while (!xml.atEnd() && !xml.hasError()) {
         QXmlStreamReader::TokenType token = xml.readNext();
 
         if (token == QXmlStreamReader::StartElement) {
-            elementStack.append(xml.name().toString());
-            currentElement = xml.name().toString();
+            QString name = xml.name().toString();
+            elementStack.append(name);
+            QXmlStreamAttributes attrs = xml.attributes();
 
-            if (currentElement == "ПланыСтроки") {
-                QXmlStreamAttributes attrs = xml.attributes();
-                discCodeStr = attrs.value("КодДисциплины").toString();
-                discName = attrs.value("Наименование").toString();
+            if (name == "ПланыСтроки") {
+                int code = attrs.value("Код").toInt();
+                if (code == 0) code = attrs.value("КодДисциплины").toInt();
+                QString dName = attrs.value("Наименование").toString();
+                if (dName.isEmpty()) dName = attrs.value("Дисциплина").toString();
 
-                QString form = attrs.value("ФормаОбучения").toString();
-                if (!planInfo.contains("learning_form"))
-                    planInfo["learning_form"] = form;
+                if (code != 0) {
+                    disciplinesMap[code] = dName;
+                    DisciplineData disc;
+                    disc.code = code;
+                    disc.name = dName;
+                    structuredDisciplines[code] = disc;
 
-                QString discCodeAttr = attrs.value("КодДисциплины").toString();
-                if (!disciplinesMap.contains(discCodeAttr.toInt()))
-                    disciplinesMap[discCodeAttr.toInt()] = discName;
-
-                currentAttestations.clear();
-
-                if (attrs.hasAttribute("АТТЕСТАЦИЯ_1")) {
-                    int code = attrs.value("АТТЕСТАЦИЯ_1").toInt();
-                    currentAttestations.append(workKinds.value(code, "Type " + QString::number(code)));
+                    QString a1 = attrs.value("АТТЕСТАЦИЯ_1").toString();
+                    QString a2 = attrs.value("АТТЕСТАЦИЯ_2").toString();
+                    if (!a1.isEmpty()) disciplineAttestations[code].append(a1);
+                    if (!a2.isEmpty()) disciplineAttestations[code].append(a2);
                 }
-                if (attrs.hasAttribute("АТТЕСТАЦИЯ_2")) {
-                    int code = attrs.value("АТТЕСТАЦИЯ_2").toInt();
-                    currentAttestations.append(workKinds.value(code, "Type " + QString::number(code)));
+            }
+            else if (name == "Строка" || name.contains("Часы") || name.contains("Работа") || name == "ПунктПлана") {
+                QString parent = (elementStack.size() >= 2) ? elementStack[elementStack.size()-2] : "";
+                
+                if (parent.contains("ВидыРабот") || name.contains("ВидРаботы")) {
+                    int wkCode = attrs.value("Код").toInt();
+                    if (wkCode == 0) wkCode = attrs.value("КодВидаРаботы").toInt();
+                    QString wkName = attrs.value("Наименование").toString();
+                    if (wkName.isEmpty()) wkName = attrs.value("Название").toString();
+                    if (wkCode != 0 && !wkName.isEmpty()) workKinds[wkCode] = wkName;
                 }
+                else if (parent == "ПланыСтроки") {
+                    if (attrs.hasAttribute("Курс")) currentCourse = attrs.value("Курс").toInt();
+                    if (attrs.hasAttribute("Семестр")) currentSemester = attrs.value("Семестр").toInt();
+                }
+                else {
+                    int dCode = attrs.value("КодОбъекта").toInt();
+                    if (dCode == 0) dCode = attrs.value("КодСтроки").toInt();
+                    if (dCode == 0) dCode = attrs.value("КодДисциплины").toInt();
 
-                DisciplineData disc;
-                disc.code = discCodeAttr.toInt();
-                disc.name = discName;
-
-                QString courseStr = attrs.value("Курс").toString();
-                QString semStr = attrs.value("Семестр").toString();
-                course = courseStr.toInt();
-                semester = semStr.toInt();
-
-                structuredDisciplines[disc.code] = disc;
-            }
-
-            else if (currentElement == "ООП") {
-                QXmlStreamAttributes attrs = xml.attributes();
-                planInfo["specialisation"] = attrs.value("Направление").toString();
-                planInfo["specialisation_id"] = attrs.value("КодНаправления").toString();
-            }
-
-        } else if (token == QXmlStreamReader::EndElement) {
-            QString endElement = xml.name().toString();
-            if (!elementStack.isEmpty())
-                elementStack.removeLast();
-            if (endElement == "ПланыСтроки") {
-                int code = discCodeStr.toInt();
-                if (structuredDisciplines.contains(code)) {
-                    auto &disc = structuredDisciplines[code];
-                    for (auto &semKvp : disc.semesters) {
-                        for (const QString &att : currentAttestations) {
-                            int wkCode = workKinds.key(att, 0);
-                            if (wkCode == 0) {
-                                for (auto it = workKinds.begin(); it != workKinds.end(); ++it) {
-                                    if (it.value() == att) { wkCode = it.key(); break; }
-                                }
-                            }
-                            bool exists = false;
-                            for (const auto &a : semKvp.attestations) {
-                                if (a.second == att) { exists = true; break; }
-                            }
-                            if (!exists)
-                                semKvp.attestations.append({wkCode, att});
-                        }
+                    if (dCode != 0) {
+                        RawPlanEntry entry;
+                        entry.discCode = dCode;
+                        entry.workKindCode = attrs.value("КодВидаРаботы").toInt();
+                        entry.course = attrs.value("Курс").toInt();
+                        if (entry.course == 0) entry.course = currentCourse;
+                        entry.semester = attrs.value("Семестр").toInt();
+                        if (entry.semester == 0) entry.semester = currentSemester;
+                        
+                        QString valStr = attrs.value("Количество").toString();
+                        if (valStr.isEmpty()) valStr = attrs.value("Значение").toString();
+                        entry.value = valStr.replace(",", ".").toDouble();
+                        rawPlanEntries.append(entry);
                     }
                 }
             }
+            else if (name == "ООП" || name == "ООП_Данные") {
+                planInfo["specialisation"] = attrs.value("Направление").toString();
+                if (planInfo["specialisation"].toString().isEmpty())
+                    planInfo["specialisation"] = attrs.value("Название").toString();
+                planInfo["specialisation_code"] = attrs.value("Шифр").toString();
+            }
+            else if (name == "План") {
+                if (!planInfo.contains("lp_year")) {
+                    planInfo["lp_year"] = attrs.value("ГодНачалаПодготовки").toString();
+                }
+            }
+            else if (name == "Документ") {
+                if (!planInfo.contains("learning_form")) {
+                    QString f = attrs.value("КодФормыОбучения").toString();
+                    if (f=="1") planInfo["learning_form"] = "Очная";
+                    else if (f=="2") planInfo["learning_form"] = "Заочная";
+                    else if (f=="3") planInfo["learning_form"] = "Очно-заочная";
+                }
+            }
+        }
+        else if (token == QXmlStreamReader::EndElement) {
+            elementStack.removeLast();
         }
     }
-
-    if (xml.hasError()) {
-        qDebug() << "XML Error:" << xml.errorString();
-    }
-
     file.close();
 }
 
@@ -130,146 +131,83 @@ void PlxParser::processPlanEntries()
         if (!structuredDisciplines.contains(entry.discCode)) {
             DisciplineData disc;
             disc.code = entry.discCode;
-            disc.name = disciplinesMap.value(entry.discCode,
-                "Unknown " + QString::number(entry.discCode));
+            disc.name = disciplinesMap.value(entry.discCode, "Unknown " + QString::number(entry.discCode));
             structuredDisciplines[entry.discCode] = disc;
         }
-
         auto &disc = structuredDisciplines[entry.discCode];
         int key = entry.course * 100 + entry.semester;
         if (!disc.semesters.contains(key)) {
-            SemesterData sd;
-            sd.course = entry.course;
-            sd.semester = entry.semester;
+            SemesterData sd; sd.course = entry.course; sd.semester = entry.semester;
             disc.semesters[key] = sd;
         }
-        auto &sem = disc.semesters[key];
-
-        QString wkName = workKinds.value(entry.workKindCode);
-        if (wkName.isEmpty())
-            wkName = "Type " + QString::number(entry.workKindCode);
-        sem.hoursBreakdown[wkName] = sem.hoursBreakdown.value(wkName, 0) + entry.value;
+        QString wkName = workKinds.value(entry.workKindCode, "Type " + QString::number(entry.workKindCode));
+        disc.semesters[key].hoursBreakdown[wkName] += entry.value;
     }
-}
 
-void PlxParser::setYear(const QString &year)
-{
-    planInfo["lp_year"] = year;
+    for (auto it = structuredDisciplines.begin(); it != structuredDisciplines.end(); ++it) {
+        int dCode = it.key();
+        if (disciplineAttestations.contains(dCode)) {
+            for (auto &sem : it.value().semesters) {
+                for (const QString &aRaw : disciplineAttestations[dCode]) {
+                    bool ok; int c = aRaw.toInt(&ok);
+                    QString aName = ok ? workKinds.value(c, "Type "+aRaw) : aRaw;
+                    sem.attestations.append({ok?c:0, aName});
+                }
+            }
+        }
+    }
 }
 
 bool PlxParser::saveToDatabase()
 {
     SQLiteConnector *conn = SQLiteConnector::instance();
+    conn->execute("BEGIN TRANSACTION;");
 
     QString lpYear = planInfo.value("lp_year").toString();
-    QString learningForm = planInfo.value("learning_form").toString();
     QString specName = planInfo.value("specialisation").toString();
+    QString specCode = planInfo.value("specialisation_code").toString();
+    if (specName.isEmpty()) specName = "Unknown";
+    if (specCode.isEmpty()) specCode = "00.00.00";
 
-    auto specResult = conn->execute(
-        "SELECT specialisation_id FROM SPECIALISATION WHERE name = ?;", {specName});
-    int specId;
-    if (specResult.isEmpty()) {
-        conn->executeSafe(
-            "INSERT INTO SPECIALISATION (name) VALUES (?);", {specName});
-        specResult = conn->execute(
-            "SELECT last_insert_rowid();");
-        specId = specResult.first()["last_insert_rowid()"].toInt();
-    } else {
-        specId = specResult.first()["specialisation_id"].toInt();
-    }
+    auto res = conn->execute("SELECT specialisation_id FROM SPECIALISATION WHERE name=?;", {specName});
+    int sId;
+    if (res.isEmpty()) {
+        conn->executeSafe("INSERT INTO SPECIALISATION (name, code) VALUES (?,?);", {specName, specCode});
+        sId = conn->execute("SELECT last_insert_rowid() as id;").first()["id"].toInt();
+    } else sId = res.first()["specialisation_id"].toInt();
 
-    QVariantList lpParams = {lpYear, learningForm, specId};
-    conn->executeSafe(
-        "INSERT INTO LEARNING_PLAN (lp_year, learning_form, specialisation) VALUES (?, ?, ?);",
-        lpParams);
+    conn->executeSafe("INSERT INTO LEARNING_PLAN (lp_year, learning_form, specialisation) VALUES (?,?,?);",
+                      {lpYear, planInfo.value("learning_form", "Очная"), sId});
+    int lpId = conn->execute("SELECT last_insert_rowid() as id;").first()["id"].toInt();
 
-    auto lpResult = conn->execute("SELECT last_insert_rowid();");
-    int lpId = lpResult.first()["last_insert_rowid()"].toInt();
-
-    for (auto &discKvp : structuredDisciplines) {
-        auto &disc = discKvp;
-
-        for (auto &semKvp : disc.semesters) {
-            auto &sem = semKvp;
-
-            // Insert WORK_KIND rows for each distinct work kind referenced
-            for (const auto &att : sem.attestations) {
-                conn->executeSafe(
-                    "INSERT OR IGNORE INTO WORK_KIND (work_kind_id, work_kind_name) VALUES (?, ?);",
-                    {att.first, att.second});
-            }
-            for (auto it = sem.hoursBreakdown.begin(); it != sem.hoursBreakdown.end(); ++it) {
-                conn->executeSafe(
-                    "INSERT OR IGNORE INTO WORK_KIND (work_kind_name) VALUES (?);",
-                    {it.key()});
-            }
-
-            // Build sem.attestations with work kind name only (codes already paired)
-            QStringList attNames;
-            for (const auto &att : sem.attestations) {
-                QString name = att.second;
-                if (!attNames.contains(name))
-                    attNames.append(name);
-            }
-
-            // Create ATTEST_FORM with a joined name
-            QString afName;
-            if (attNames.isEmpty()) {
-                afName = "Нет";
-            } else {
-                afName = attNames.join(" + ");
-            }
-
-            // Check if this ATTEST_FORM already exists
-            auto afResult = conn->execute(
-                "SELECT af_id FROM ATTEST_FORM WHERE af_name = ?;", {afName});
+    for (auto &disc : structuredDisciplines) {
+        for (auto &sem : disc.semesters) {
+            QStringList atts;
+            for(auto &a : sem.attestations) atts << a.second;
+            if (sem.hoursBreakdown.contains("Экзамен") && !atts.contains("Экзамен")) atts << "Экзамен";
+            
+            QString afName = atts.isEmpty() ? "Нет" : atts.join(" + ");
+            auto afRes = conn->execute("SELECT af_id FROM ATTEST_FORM WHERE af_name=?;", {afName});
             int afId;
-            if (afResult.isEmpty()) {
-                conn->executeSafe(
-                    "INSERT INTO ATTEST_FORM (af_name) VALUES (?);", {afName});
-                afResult = conn->execute("SELECT last_insert_rowid();");
-                afId = afResult.first()["last_insert_rowid()"].toInt();
-            } else {
-                afId = afResult.first()["af_id"].toInt();
-            }
+            if (afRes.isEmpty()) {
+                conn->executeSafe("INSERT INTO ATTEST_FORM (af_name) VALUES (?);", {afName});
+                afId = conn->execute("SELECT last_insert_rowid() as id;").first()["id"].toInt();
+            } else afId = afRes.first()["af_id"].toInt();
 
-            // Link work kinds to attest form
-            for (const QString &attName : attNames) {
-                auto wkResult = conn->execute(
-                    "SELECT work_kind_id FROM WORK_KIND WHERE work_kind_name = ?;", {attName});
-                if (!wkResult.isEmpty()) {
-                    int wkId = wkResult.first()["work_kind_id"].toInt();
-                    conn->executeSafe(
-                        "INSERT OR IGNORE INTO ATTEST_FORM_ITEM (af_id, work_kind_id) VALUES (?, ?);",
-                        {afId, wkId});
-                }
-            }
+            double lec = sem.hoursBreakdown.value("Лекции", 0);
+            double pr = sem.hoursBreakdown.value("Семинары",0)+sem.hoursBreakdown.value("Практические занятия",0)+sem.hoursBreakdown.value("Практика",0);
+            double lab = sem.hoursBreakdown.value("Лабораторные занятия",0)+sem.hoursBreakdown.value("Лабораторные работы",0);
+            double ex = sem.hoursBreakdown.value("Экзамен", 0);
 
-            // Create HOURS row
-            int lectures = sem.hoursBreakdown.value("Лекции", 0);
-            int seminars = sem.hoursBreakdown.value("Семинары", 0) +
-                           sem.hoursBreakdown.value("Семинарские занятия", 0);
-            int labs = sem.hoursBreakdown.value("Лабораторные занятия", 0);
-            int tests = sem.hoursBreakdown.value("Контрольные работы", 0) +
-                        sem.hoursBreakdown.value("Контроль", 0);
-            int consult = sem.hoursBreakdown.value("Консультации", 0);
-            int exam = sem.hoursBreakdown.value("Экзамен", 0);
+            conn->executeSafe("INSERT INTO HOURS (lectures, seminars, labs, exam) VALUES (?,?,?,?);", {lec, pr, lab, ex});
+            int hId = conn->execute("SELECT last_insert_rowid() as id;").first()["id"].toInt();
 
-            QVariantList hoursParams = {lectures, seminars, labs, tests, consult, exam};
-            conn->executeSafe(
-                "INSERT INTO HOURS (lectures, seminars, labs, tests, consult, exam) "
-                "VALUES (?, ?, ?, ?, ?, ?);", hoursParams);
-
-            auto hoursResult = conn->execute("SELECT last_insert_rowid();");
-            int hoursId = hoursResult.first()["last_insert_rowid()"].toInt();
-
-            // Insert DISCIPLINE
-            QVariantList discParams = {disc.name, afId, lpId, hoursId, sem.course, sem.semester};
-            conn->executeSafe(
-                "INSERT INTO DISCIPLINE (discipline_name, attest_form, learning_plan, hours, course, semester) "
-                "VALUES (?, ?, ?, ?, ?, ?);", discParams);
+            conn->executeSafe("INSERT INTO DISCIPLINE (discipline_name, attest_form, learning_plan, hours, course, semester) VALUES (?,?,?,?,?,?);",
+                              {disc.name, afId, lpId, hId, sem.course, sem.semester});
         }
     }
-
+    conn->execute("COMMIT;");
     return true;
 }
+
+void PlxParser::setYear(const QString &year) { planInfo["lp_year"] = year; }

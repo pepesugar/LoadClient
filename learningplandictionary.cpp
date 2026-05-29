@@ -84,9 +84,9 @@ void LearningPlanDictionary::addData()
         QString year = QString::number(yearInput->value());
 
         PlxParser parser;
-        parser.setYear(year);
 
         if (parser.parse(selectedPath)) {
+            parser.setYear(year);
             if (parser.saveToDatabase()) {
                 QMessageBox::information(this, "Успех", "Учебный план успешно импортирован");
                 get();
@@ -101,17 +101,23 @@ void LearningPlanDictionary::addData()
 
 void LearningPlanDictionary::removeData()
 {
-    QModelIndex index = currentSourceIndex();
-    if (!index.isValid()) return;
-
-    QVariant id = model.data(model.index(index.row(), 0));
+    auto selectedRows = table->selectionModel()->selectedRows();
+    if (selectedRows.isEmpty()) return;
 
     auto reply = QMessageBox::question(this, "Подтверждение",
-        "Удалить учебный план и все связанные с ним дисциплины, группы и распределения?",
+        QString("Удалить выбранные учебные планы (%1) и все связанные с ними дисциплины, группы и распределения?").arg(selectedRows.size()),
         QMessageBox::Yes | QMessageBox::No);
     if (reply != QMessageBox::Yes) return;
 
-    deleteRecord(id);
+    QList<QVariant> ids;
+    for (const auto& proxyIdx : selectedRows) {
+        QModelIndex srcIdx = proxyModel->mapToSource(proxyIdx);
+        ids << model.data(model.index(srcIdx.row(), 0));
+    }
+
+    for (const auto& id : ids) {
+        deleteRecord(id);
+    }
     get();
 }
 

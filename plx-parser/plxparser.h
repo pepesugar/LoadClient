@@ -13,7 +13,7 @@ struct SemesterData {
     int course;
     int semester;
     QList<QPair<int, QString>> attestations;
-    QMap<QString, int> hoursBreakdown;
+    QMap<QString, double> hoursBreakdown;
 };
 
 struct DisciplineData {
@@ -23,7 +23,8 @@ struct DisciplineData {
 };
 
 struct RawPlanEntry {
-    int discCode, workKindCode, course, semester, value;
+    int discCode, workKindCode, course, semester;
+    double value;
 };
 
 class PlxParser
@@ -41,6 +42,7 @@ private:
     QMap<int, DisciplineData> structuredDisciplines;
     QVariantMap planInfo;
     QList<RawPlanEntry> rawPlanEntries;
+    QMap<int, QStringList> disciplineAttestations;
 
     void processPlanEntries();
     void parseXml(const QString &filePath);

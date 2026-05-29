@@ -26,11 +26,9 @@ add_executable(nir6client_att2
   learningplandictionary.h learningplandictionary.cpp
   specializationdictionary.h specializationdictionary.cpp
   lecturerdictionary.h lecturerdictionary.cpp
-  disciplinedictionary.h disciplinedictionary.cpp
-  learningformdictionary.h learningformdictionary.cpp
-  attestformdictionary.h attestformdictionary.cpp
   titledictionary.h titledictionary.cpp
   userdictionary.h userdictionary.cpp
+  disciplinedictionary.h disciplinedictionary.cpp
   loaddistributor.h loaddistributor.cpp
   loaddistributormodel.h loaddistributormodel.cpp
   teacherdelegate.h teacherdelegate.cpp
