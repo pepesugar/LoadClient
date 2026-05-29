@@ -50,6 +50,7 @@ void BaseDictionary::prepareTable()
     table->setSortingEnabled(true);
     table->setEditTriggers(QAbstractItemView::NoEditTriggers);
     table->setSelectionMode(QAbstractItemView::ExtendedSelection);
+    table->setSelectionBehavior(QAbstractItemView::SelectRows);
     table->horizontalHeader()->setSectionResizeMode(QHeaderView::Interactive);
     table->horizontalHeader()->setStretchLastSection(true);
     table->resizeColumnsToContents();
@@ -93,6 +94,11 @@ void BaseDictionary::showContextMenu(const QPoint &pos)
 {
     QModelIndex index = table->indexAt(pos);
     if (!index.isValid()) return;
+
+    if (!table->selectionModel()->isSelected(index)) {
+        table->selectionModel()->select(index, QItemSelectionModel::ClearAndSelect | QItemSelectionModel::Rows);
+    }
+    table->setCurrentIndex(index);
 
     QMenu menu(this);
     auto *editAction = menu.addAction("Редактировать");

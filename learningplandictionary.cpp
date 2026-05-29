@@ -102,6 +102,13 @@ void LearningPlanDictionary::addData()
 void LearningPlanDictionary::removeData()
 {
     auto selectedRows = table->selectionModel()->selectedRows();
+    if (selectedRows.isEmpty()) {
+        QModelIndex current = table->currentIndex();
+        if (current.isValid()) {
+            selectedRows.append(current);
+        }
+    }
+    
     if (selectedRows.isEmpty()) return;
 
     auto reply = QMessageBox::question(this, "Подтверждение",
@@ -125,18 +132,34 @@ bool LearningPlanDictionary::deleteRecord(const QVariant& id)
 {
     conn->execute("BEGIN TRANSACTION;");
 
+    // 1. Удаляем нагрузку, связанную с дисциплинами этого плана
     conn->executeSafe("DELETE FROM LOAD WHERE discipline_id IN "
                       "(SELECT discipline_id FROM DISCIPLINE WHERE learning_plan = ?);", {id});
 
+    // 2. Удаляем часы, связанные с дисциплинами этого плана
+    conn->executeSafe("DELETE FROM HOURS WHERE hours_id IN "
+                      "(SELECT hours FROM DISCIPLINE WHERE learning_plan = ?);", {id});
+
+    // 3. Удаляем дисциплины
     conn->executeSafe("DELETE FROM DISCIPLINE WHERE learning_plan = ?;", {id});
 
+    // 4. Удаляем нагрузку, связанную с группами этого плана
+    conn->executeSafe("DELETE FROM LOAD WHERE group_id IN "
+                      "(SELECT group_id FROM \"GROUP\" WHERE learning_plan_id = ?);", {id});
+
+    // 5. Удаляем данные о студентах для групп этого плана
+    conn->executeSafe("DELETE FROM STUDENTS_BY_GROUP WHERE group_id IN "
+                      "(SELECT group_id FROM \"GROUP\" WHERE learning_plan_id = ?);", {id});
+
+    // 6. Удаляем группы
     conn->executeSafe("DELETE FROM \"GROUP\" WHERE learning_plan_id = ?;", {id});
 
-    conn->executeSafe("DELETE FROM LEARNING_PLAN WHERE lp_id = ?;", {id});
+    // 7. Удаляем сам учебный план
+    bool ok = conn->executeSafe("DELETE FROM LEARNING_PLAN WHERE lp_id = ?;", {id});
 
     conn->execute("COMMIT;");
 
-    return true;
+    return ok;
 }
 
 void LearningPlanDictionary::editData()
