@@ -63,6 +63,7 @@ void PlxParser::parseXml(const QString &filePath)
                     int code = qAbs(dCodeVal.toInt());
                     if (code != 0) {
                         disciplinesMap[code] = dNameVal;
+                        qDebug() << "[PlxParser] Mapped discipline:" << code << "->" << dNameVal;
                         if (!structuredDisciplines.contains(code)) {
                             DisciplineData disc;
                             disc.code = code;
@@ -93,15 +94,23 @@ void PlxParser::parseXml(const QString &filePath)
                     if (!objCodeVal.isEmpty()) {
                         int dCode = qAbs(objCodeVal.toInt());
                         double value = amountVal.replace(",", ".").toDouble();
+                        int wkCode = attrs.value("КодВидаРаботы").toInt();
+                        if (wkCode == 0) wkCode = attrs.value("Код").toInt();
                         
+                        // КодВарианта: 1 - семестровые часы, 2 - недельные.
+                        // Мы предпочитаем семестровые (большие значения).
+                        int variantCode = attrs.value("КодВарианта").toInt();
+                        if (variantCode == 2 && value < 15) {
+                            // Пропускаем недельные часы, если они явно помечены и малы
+                            continue; 
+                        }
+
                         if (dCode != 0 && value > 0) {
                             RawPlanEntry entry;
                             entry.discCode = dCode;
                             entry.value = value;
+                            entry.workKindCode = wkCode;
                             
-                            entry.workKindCode = attrs.value("КодВидаРаботы").toInt();
-                            if (entry.workKindCode == 0) entry.workKindCode = attrs.value("Код").toInt();
-
                             entry.course = attrs.value("Курс").toInt();
                             if (entry.course == 0) entry.course = currentCourse;
                             
@@ -243,12 +252,15 @@ bool PlxParser::saveToDatabase()
             }
             
             QString afName = atts.isEmpty() ? "Нет" : atts.join(" + ");
+            
             auto afRes = conn->execute("SELECT af_id FROM ATTEST_FORM WHERE af_name=?;", {afName});
             int afId;
             if (afRes.isEmpty()) {
                 conn->executeSafe("INSERT INTO ATTEST_FORM (af_name) VALUES (?);", {afName});
                 afId = conn->execute("SELECT last_insert_rowid() as id;").first()["id"].toInt();
-            } else afId = afRes.first()["af_id"].toInt();
+            } else {
+                afId = afRes.first()["af_id"].toInt();
+            }
 
             double lec = sem.hoursBreakdown.value("101", 0);
             double pr = sem.hoursBreakdown.value("103", 0) + sem.hoursBreakdown.value("104", 0);
@@ -256,13 +268,24 @@ bool PlxParser::saveToDatabase()
             double tests = sem.hoursBreakdown.value("108", 0) + sem.hoursBreakdown.value("113", 0);
             double consult = sem.hoursBreakdown.value("141", 0);
             double ex = sem.hoursBreakdown.value("1", 0);
-            double total = sem.hoursBreakdown.value("1000", 0);
+            double cpc = sem.hoursBreakdown.value("105", 0);
+            
+            // Если код 1 (экзамен) равен 1, скорее всего это флаг, а не часы
+            double ex_hours = (ex > 1.5) ? ex : 0; 
 
-            if (lec == 0 && pr == 0 && lab == 0 && ex == 0 && total > 0) {
+            double total = sem.hoursBreakdown.value("1000", 0);
+            if (total == 0) total = sem.hoursBreakdown.value("100", 0);
+            if (total == 0) total = sem.hoursBreakdown.value("109", 0);
+
+            if (total == 0) {
+                total = lec + pr + lab + tests + consult + ex_hours + cpc;
+            }
+
+            if (lec == 0 && pr == 0 && lab == 0 && ex_hours == 0 && total > 0) {
                  tests = total; // Fallback for specific plans where only total is given
             }
 
-            int hId = conn->getOrCreateHours(lec, pr, lab, tests, consult, ex, total);
+            int hId = conn->getOrCreateHours(lec, pr, lab, tests, consult, ex_hours, total);
 
             conn->executeSafe("INSERT INTO DISCIPLINE (discipline_name, attest_form, learning_plan, hours, course, semester) VALUES (?,?,?,?,?,?);",
                               {disc.name, afId, lpId, hId, sem.course, sem.semester});

@@ -125,20 +125,26 @@ void SQLiteConnector::createSchema()
             "tests REAL DEFAULT 0, "
             "consult REAL DEFAULT 0, "
             "exam REAL DEFAULT 0, "
+            "total REAL DEFAULT 0, "
             "total_hours REAL DEFAULT 0);");
 
     // Миграция для HOURS
     auto hColumns = execute("PRAGMA table_info(HOURS);");
     bool hasTotalHours = false;
+    bool hasTotal = false;
     for (const auto& col : hColumns) {
         if (col["name"].toString() == "total_hours") hasTotalHours = true;
+        if (col["name"].toString() == "total") hasTotal = true;
     }
     if (!hasTotalHours) {
         execute("ALTER TABLE HOURS ADD COLUMN total_hours REAL DEFAULT 0;");
     }
+    if (!hasTotal) {
+        execute("ALTER TABLE HOURS ADD COLUMN total REAL DEFAULT 0;");
+    }
 
     execute("DROP INDEX IF EXISTS idx_unique_hours;");
-    execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_unique_hours ON HOURS (lectures, seminars, labs, tests, consult, exam, total_hours);");
+    execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_unique_hours ON HOURS (lectures, seminars, labs, tests, consult, exam, total_hours, total);");
 
     execute("CREATE TABLE IF NOT EXISTS ATTEST_FORM ("
             "af_id INTEGER PRIMARY KEY AUTOINCREMENT, "
@@ -386,17 +392,18 @@ int SQLiteConnector::getOrCreateHours(double lectures, double seminars, double l
                           "ABS(tests - ?) < 0.001 AND "
                           "ABS(consult - ?) < 0.001 AND "
                           "ABS(exam - ?) < 0.001 AND "
-                          "ABS(total_hours - ?) < 0.001;";
+                          "ABS(total_hours - ?) < 0.001 AND "
+                          "ABS(total - ?) < 0.001;";
     
-    QList<QVariant> args = {lectures, seminars, labs, tests, consult, exam, total};
+    QList<QVariant> args = {lectures, seminars, labs, tests, consult, exam, total, total};
     auto results = execute(selectQuery, args);
     
     if (!results.isEmpty()) {
         return results.first()["hours_id"].toInt();
     }
     
-    QString insertQuery = "INSERT INTO HOURS (lectures, seminars, labs, tests, consult, exam, total_hours) "
-                          "VALUES (?, ?, ?, ?, ?, ?, ?);";
+    QString insertQuery = "INSERT INTO HOURS (lectures, seminars, labs, tests, consult, exam, total_hours, total) "
+                          "VALUES (?, ?, ?, ?, ?, ?, ?, ?);";
     
     if (executeSafe(insertQuery, args)) {
         auto lastId = execute("SELECT last_insert_rowid() as id;");
