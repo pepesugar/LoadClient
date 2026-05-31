@@ -1,4 +1,5 @@
 #include "loaddistributor.h"
+#include "newloadform.h"
 #include "teacherdelegate.h"
 #include "universalentityform.h"
 #include <QHeaderView>
@@ -63,43 +64,8 @@ void LoadDistributor::get()
 
 void LoadDistributor::addData()
 {
-    auto disciplines = conn->execute("SELECT discipline_id, discipline_name FROM DISCIPLINE;");
-    auto groups = conn->execute("SELECT group_id, name FROM \"GROUP\";");
-    auto lecturers = conn->execute("SELECT l.lecturer_id, u.surname || ' ' || u.name as fio "
-                                   "FROM LECTURER l JOIN USER u ON l.user_id = u.user_id;");
-
-    QStringList dNames, gNames, lNames;
-    QList<QVariant> dIds, gIds, lIds;
-
-    for (const auto &d : disciplines) { dNames << d["discipline_name"].toString(); dIds << d["discipline_id"]; }
-    for (const auto &g : groups) { gNames << g["name"].toString(); gIds << g["group_id"]; }
-    lNames << "—"; lIds << 0;
-    for (const auto &l : lecturers) { lNames << l["fio"].toString(); lIds << l["lecturer_id"]; }
-
-    QList<FieldInfo> fields = {
-        {"Дисциплина:", FieldType::List, dNames, dIds},
-        {"Группа:", FieldType::List, gNames, gIds},
-        {"Преподаватель:", FieldType::List, lNames, lIds}
-    };
-
-    UniversalEntityForm form(fields, "Добавить распределение", this);
+    NewLoadForm form(this);
     if (form.exec() == QDialog::Accepted) {
-        QList<QVariant> vals = form.getValues();
-        int dId = vals[0].toInt();
-        int gId = vals[1].toInt();
-        int lId = vals[2].toInt();
-
-        auto hRes = conn->execute("SELECT hours FROM DISCIPLINE WHERE discipline_id = " + QString::number(dId));
-        if (hRes.isEmpty()) return;
-        int hId = hRes[0]["hours"].toInt();
-
-        if (lId == 0) {
-            conn->executeSafe("DELETE FROM LOAD WHERE discipline_id = ? AND group_id = ?;", {dId, gId});
-        } else {
-            conn->executeSafe("INSERT INTO LOAD (lecturer_id, group_id, discipline_id, hours_id) VALUES (?, ?, ?, ?) "
-                              "ON CONFLICT(discipline_id, group_id) DO UPDATE SET lecturer_id = excluded.lecturer_id;",
-                              {lId, gId, dId, hId});
-        }
         get();
     }
 }

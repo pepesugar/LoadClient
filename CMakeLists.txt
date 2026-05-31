@@ -37,6 +37,7 @@ add_executable(nir6client_att2
   mainwindow.cpp
   mainwindow.h
   universalentityform.h universalentityform.cpp
+  newloadform.h newloadform.cpp
 )
 target_link_libraries(nir6client_att2 PRIVATE Qt6::Core Qt6::Widgets sqlite3)
 
