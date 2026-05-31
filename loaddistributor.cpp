@@ -18,7 +18,7 @@ LoadDistributor::LoadDistributor(QString windowName, QWidget *parent) : QMdiSubW
     
     m_customModel = new LoadDistributorModel(this);
     table->setModel(m_customModel);
-    table->setItemDelegateForColumn(9, new TeacherDelegate(this));
+    table->setItemDelegateForColumn(11, new TeacherDelegate(this));
     
     sidePanelButtons = new QWidget();
     auto* sideLayout = new QVBoxLayout(sidePanelButtons);

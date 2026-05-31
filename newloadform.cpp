@@ -7,6 +7,9 @@ NewLoadForm::NewLoadForm(QWidget *parent) : QDialog(parent) {
 
     lecturerCombo = new QComboBox();
     disciplineCombo = new QComboBox();
+    // Делаем дисциплины доступными
+    disciplineCombo->setEnabled(true);
+    
     groupsLayout = new QVBoxLayout();
     hoursTable = new QTableWidget(1, 6);
     hoursTable->setHorizontalHeaderLabels({"Лекции", "Семинары", "Лаб", "Зачет", "Конс", "Экз"});
@@ -39,20 +42,60 @@ void NewLoadForm::loadData() {
         lecturerCombo->addItem(l["fio"].toString(), l["lecturer_id"].toInt());
     }
 
-    auto disciplines = conn->execute("SELECT discipline_id, name FROM DISCIPLINE");
+    auto disciplines = conn->execute("SELECT discipline_id, discipline_name FROM DISCIPLINE");
     for(const auto &d : disciplines) {
-        disciplineCombo->addItem(d["name"].toString(), d["discipline_id"].toInt());
+        disciplineCombo->addItem(d["discipline_name"].toString(), d["discipline_id"].toInt());
     }
 }
 
 void NewLoadForm::addGroupRow() {
     SQLiteConnector* conn = SQLiteConnector::instance();
     QComboBox *groupCombo = new QComboBox();
-    auto groups = conn->execute("SELECT group_id, name FROM \"GROUP\"");
+    auto groups = conn->execute("SELECT group_id, name, learning_plan_id FROM \"GROUP\"");
     for(const auto &g : groups) {
-        groupCombo->addItem(g["name"].toString(), g["group_id"].toInt());
+        groupCombo->addItem(g["name"].toString(), g["learning_plan_id"].toInt());
+        // Сохраняем реальный group_id в пользовательскую роль или отдельное свойство
     }
+    
+    connect(groupCombo, &QComboBox::currentIndexChanged, this, [this](int index) {
+        QComboBox* senderCombo = qobject_cast<QComboBox*>(sender());
+        if (senderCombo) {
+            // Берем lpId из userData
+            int lpId = senderCombo->itemData(index).toInt();
+            updateDisciplineList(lpId);
+            
+            SQLiteConnector* conn = SQLiteConnector::instance();
+            auto res = conn->execute("SELECT group_id FROM \"GROUP\" WHERE name = ?", {senderCombo->currentText()});
+            if (!res.isEmpty()) {
+                senderCombo->setProperty("groupId", res[0]["group_id"].toInt());
+            }
+        }
+    });
+
     groupsLayout->addWidget(groupCombo);
+    
+    // Принудительно вызываем обновление для первой группы
+    int lpId = groupCombo->itemData(0).toInt();
+    updateDisciplineList(lpId);
+    
+    SQLiteConnector* conn_init = SQLiteConnector::instance();
+    auto res = conn_init->execute("SELECT group_id FROM \"GROUP\" WHERE name = ?", {groupCombo->currentText()});
+    if (!res.isEmpty()) {
+        groupCombo->setProperty("groupId", res[0]["group_id"].toInt());
+    }
+}
+
+void NewLoadForm::updateDisciplineList(int lpId) {
+    SQLiteConnector* conn = SQLiteConnector::instance();
+    disciplineCombo->clear();
+    auto disciplines = conn->execute("SELECT d.discipline_id, "
+                                     "d.discipline_name || ' (Курс ' || d.course || ', Сем ' || d.semester || ', Аттестация: ' || IFNULL(af.af_name, 'нет') || ')' as display_name "
+                                     "FROM DISCIPLINE d "
+                                     "LEFT JOIN ATTEST_FORM af ON d.attest_form = af.af_id "
+                                     "WHERE d.learning_plan = ?", {lpId});
+    for(const auto &d : disciplines) {
+        disciplineCombo->addItem(d["display_name"].toString(), d["discipline_id"].toInt());
+    }
 }
 
 void NewLoadForm::saveLoad() {
@@ -73,7 +116,7 @@ void NewLoadForm::saveLoad() {
         if (!cb) continue;
 
         if (!conn->executeSafe("INSERT INTO LOAD (lecturer_id, group_id, discipline_id, hours_id) VALUES (?, ?, ?, ?)",
-                               {lecturerCombo->currentData(), cb->currentData(), disciplineCombo->currentData(), hoursId})) {
+                               {lecturerCombo->currentData(), cb->property("groupId"), disciplineCombo->currentData(), hoursId})) {
             QMessageBox::critical(this, "Ошибка", "Не удалось сохранить запись для группы " + cb->currentText());
             conn->execute("ROLLBACK;");
             return;

@@ -25,8 +25,8 @@ void GroupDictionary::get()
                                "LEFT JOIN SPECIALISATION s ON lp.specialisation = s.specialisation_id;");
 
     model.clear();
-    model.setColumnCount(10);
-    model.setHorizontalHeaderLabels({"ID", "Название", "Учебный план", "Всего", "1 курс", "2 курс", "3 курс", "4 курс", "5 курс", "6 курс"});
+    model.setColumnCount(9);
+    model.setHorizontalHeaderLabels({"ID", "Название", "Учебный план", "1 курс", "2 курс", "3 курс", "4 курс", "5 курс", "6 курс"});
 
     for (const QVariantMap &row : std::as_const(groups)) {
         QList<QStandardItem*> items;
@@ -35,7 +35,6 @@ void GroupDictionary::get()
         items << new QStandardItem(QString::number(groupId));
         items << new QStandardItem(row["name"].toString());
         items << new QStandardItem(row["lp_info"].toString());
-        items << new QStandardItem(row["count"].toString());
 
         // Используем заранее загруженную карту вместо вложенного запроса
         const auto &courseNumbers = groupCourseMap[groupId];
@@ -154,12 +153,12 @@ void GroupDictionary::editData()
     QList<FieldInfo> fields = {
         {"Название группы:", FieldType::Text, {}, {}, model.data(model.index(row, 1))},
         {"Учебный план:", FieldType::List, planNames, planIds, conn->execute("SELECT learning_plan_id FROM \"GROUP\" WHERE group_id = " + groupId.toString() + ";").value(0)["learning_plan_id"]},
-        {"Студентов 1 курс:", FieldType::Int, {}, {}, model.data(model.index(row, 4))},
-        {"Студентов 2 курс:", FieldType::Int, {}, {}, model.data(model.index(row, 5))},
-        {"Студентов 3 курс:", FieldType::Int, {}, {}, model.data(model.index(row, 6))},
-        {"Студентов 4 курс:", FieldType::Int, {}, {}, model.data(model.index(row, 7))},
-        {"Студентов 5 курс:", FieldType::Int, {}, {}, model.data(model.index(row, 8))},
-        {"Студентов 6 курс:", FieldType::Int, {}, {}, model.data(model.index(row, 9))}
+        {"Студентов 1 курс:", FieldType::Int, {}, {}, model.data(model.index(row, 3))},
+        {"Студентов 2 курс:", FieldType::Int, {}, {}, model.data(model.index(row, 4))},
+        {"Студентов 3 курс:", FieldType::Int, {}, {}, model.data(model.index(row, 5))},
+        {"Студентов 4 курс:", FieldType::Int, {}, {}, model.data(model.index(row, 6))},
+        {"Студентов 5 курс:", FieldType::Int, {}, {}, model.data(model.index(row, 7))},
+        {"Студентов 6 курс:", FieldType::Int, {}, {}, model.data(model.index(row, 8))}
     };
 
     UniversalEntityForm form(fields, "Редактирование записи", this);

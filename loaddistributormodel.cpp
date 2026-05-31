@@ -5,7 +5,7 @@ LoadDistributorModel::LoadDistributorModel(QObject *parent)
 {
     m_db = SQLiteConnector::instance();
     m_headers << "Дисциплина" << "Институт" << "Курс" << "Семестр" << "Группа"
-              << "Лекции" << "Практики" << "Лабораторные" << "Всего" << "Преподаватель";
+              << "Лекции" << "Практики" << "Лабораторные" << "Конс" << "Экз" << "Всего" << "Преподаватель";
 }
 
 int LoadDistributorModel::rowCount(const QModelIndex &parent) const
@@ -44,8 +44,10 @@ QVariant LoadDistributorModel::data(const QModelIndex &index, int role) const
             case 5: return row.lectures > 0 ? QVariant(row.lectures) : QVariant("");
             case 6: return row.seminars > 0 ? QVariant(row.seminars) : QVariant("");
             case 7: return row.labs > 0 ? QVariant(row.labs) : QVariant("");
-            case 8: return row.total > 0 ? QVariant(row.total) : QVariant("");
-            case 9: return row.lecturerName.isEmpty() ? "—" : row.lecturerName;
+            case 8: return row.consult > 0 ? QVariant(row.consult) : QVariant("");
+            case 9: return row.exam > 0 ? QVariant(row.exam) : QVariant("");
+            case 10: return row.total > 0 ? QVariant(row.total) : QVariant("");
+            case 11: return row.lecturerName.isEmpty() ? "—" : row.lecturerName;
         }
     }
     return QVariant();
@@ -99,7 +101,7 @@ void LoadDistributorModel::refresh()
 
     QString query = 
         "SELECT d.discipline_id, d.discipline_name, dep.institute, d.course, d.semester, "
-        "g.group_id, g.name as group_name, h.hours_id, h.lectures, h.seminars, h.labs, "
+        "g.group_id, g.name as group_name, h.hours_id, h.lectures, h.seminars, h.labs, h.tests, h.consult, h.exam, "
         "(h.lectures + h.seminars + h.labs + h.tests + h.consult + h.exam) as total_hours, "
         "l.lecturer_id, u.surname || ' ' || u.name || ' ' || IFNULL(u.third_name, '') as lecturer_fio "
         "FROM DISCIPLINE d "
@@ -107,9 +109,10 @@ void LoadDistributorModel::refresh()
         "JOIN HOURS h ON d.hours = h.hours_id "
         "JOIN LEARNING_PLAN lp ON d.learning_plan = lp.lp_id "
         "JOIN SPECIALISATION s ON lp.specialisation = s.specialisation_id "
-        "LEFT JOIN LOAD l ON l.discipline_id = d.discipline_id AND l.group_id = g.group_id "
+        "JOIN LOAD l ON l.discipline_id = d.discipline_id AND l.group_id = g.group_id "
         "LEFT JOIN LECTURER lec ON l.lecturer_id = lec.lecturer_id "
         "LEFT JOIN USER u ON lec.user_id = u.user_id "
+        "LEFT JOIN DEPARTMENT dep ON lec.department_id = dep.department_id "
         "GROUP BY d.discipline_id, g.group_id";
 
     auto results = m_db->execute(query);
@@ -127,6 +130,9 @@ void LoadDistributorModel::refresh()
         row.lectures = res["lectures"].toDouble();
         row.seminars = res["seminars"].toDouble();
         row.labs = res["labs"].toDouble();
+        row.tests = res["tests"].toDouble();
+        row.consult = res["consult"].toDouble();
+        row.exam = res["exam"].toDouble();
         row.total = res["total_hours"].toDouble();
         row.lecturerId = res["lecturer_id"].toInt();
         row.lecturerName = res["lecturer_fio"].toString().trimmed();

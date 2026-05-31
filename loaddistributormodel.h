@@ -18,6 +18,9 @@ struct LoadRow {
     double lectures;
     double seminars;
     double labs;
+    double tests;
+    double consult;
+    double exam;
     double total;
     int lecturerId;
     QString lecturerName;

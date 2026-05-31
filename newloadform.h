@@ -17,6 +17,7 @@ public:
 private slots:
     void addGroupRow();
     void saveLoad();
+    void updateDisciplineList(int lpId);
 
 private:
     QComboBox *lecturerCombo;
