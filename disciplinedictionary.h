@@ -16,6 +16,7 @@ protected:
     void removeData() override;
     bool deleteRecord(const QVariant& id) override;
     void editData() override;
+    void prepareTable() override;
 };
 
 #endif // DISCIPLINEDICTIONARY_H

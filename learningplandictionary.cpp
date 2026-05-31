@@ -24,9 +24,10 @@ LearningPlanDictionary::LearningPlanDictionary(QString windowName) : BaseDiction
 
 void LearningPlanDictionary::get()
 {
-    auto data = conn->execute("SELECT lp.lp_id, lp.lp_year, lp.learning_form, s.name "
+    auto data = conn->execute("SELECT lp.lp_id, lp.lp_year, lp.learning_form, s.name, lp.last_update, lp.filename "
                              "FROM LEARNING_PLAN lp "
-                             "JOIN SPECIALISATION s ON lp.specialisation = s.specialisation_id;");
+                             "JOIN SPECIALISATION s ON lp.specialisation = s.specialisation_id "
+                             "ORDER BY lp.lp_id DESC;");
 
     if (data.isEmpty())
     {
@@ -34,8 +35,8 @@ void LearningPlanDictionary::get()
     }
 
     model.clear();
-    model.setColumnCount(4);
-    model.setHorizontalHeaderLabels({"ID", "Год", "Форма обучения", "Специализация"});
+    model.setColumnCount(6);
+    model.setHorizontalHeaderLabels({"ID", "Год", "Форма обучения", "Специализация", "Дата загрузки", "Файл"});
 
     for (const QVariantMap &row : std::as_const(data)) {
         QList<QStandardItem*> items;
@@ -43,11 +44,31 @@ void LearningPlanDictionary::get()
         items << new QStandardItem(row["lp_year"].toString());
         items << new QStandardItem(row["learning_form"].toString());
         items << new QStandardItem(row["name"].toString());
+        items << new QStandardItem(row["last_update"].toString());
+        items << new QStandardItem(row["filename"].toString());
 
         items[0]->setFlags(items[0]->flags() & ~Qt::ItemIsEditable);
 
         model.appendRow(items);
     }
+}
+
+void LearningPlanDictionary::prepareTable()
+{
+    BaseDictionary::prepareTable();
+    
+    // Включаем интерактивный режим для всех колонок
+    table->horizontalHeader()->setSectionResizeMode(QHeaderView::Interactive);
+    
+    // Устанавливаем разумные начальные размеры
+    table->setColumnWidth(0, 50);  // ID
+    table->setColumnWidth(1, 60);  // Год
+    table->setColumnWidth(2, 120); // Форма
+    table->setColumnWidth(3, 300); // Специализация
+    table->setColumnWidth(4, 150); // Дата
+    table->setColumnWidth(5, 200); // Файл
+    
+    table->horizontalHeader()->setStretchLastSection(true);
 }
 
 void LearningPlanDictionary::addData()
@@ -233,7 +254,8 @@ void LearningPlanDictionary::editData()
     if (form.exec() == QDialog::Accepted)
     {
         QVariant newYear = form.getValues()[0];
-        if (conn->executeSafe("UPDATE LEARNING_PLAN SET lp_year = ? WHERE lp_id = ?;", {newYear, id})) {
+        QString lastUpdate = QDateTime::currentDateTime().toString("dd.MM.yyyy HH:mm:ss");
+        if (conn->executeSafe("UPDATE LEARNING_PLAN SET lp_year = ?, last_update = ? WHERE lp_id = ?;", {newYear, lastUpdate, id})) {
             get();
         }
     }

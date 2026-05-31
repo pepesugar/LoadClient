@@ -98,7 +98,24 @@ void SQLiteConnector::createSchema()
             "lp_year TEXT, "
             "learning_form TEXT, "
             "specialisation INTEGER, "
+            "last_update TEXT, "
+            "filename TEXT, "
             "FOREIGN KEY(specialisation) REFERENCES SPECIALISATION(specialisation_id));");
+
+    // Миграция для LEARNING_PLAN
+    auto lpColumns = execute("PRAGMA table_info(LEARNING_PLAN);");
+    bool hasLastUpdate = false;
+    bool hasFilename = false;
+    for (const auto& col : lpColumns) {
+        if (col["name"].toString() == "last_update") hasLastUpdate = true;
+        if (col["name"].toString() == "filename") hasFilename = true;
+    }
+    if (!hasLastUpdate) {
+        execute("ALTER TABLE LEARNING_PLAN ADD COLUMN last_update TEXT;");
+    }
+    if (!hasFilename) {
+        execute("ALTER TABLE LEARNING_PLAN ADD COLUMN filename TEXT;");
+    }
 
     execute("CREATE TABLE IF NOT EXISTS HOURS ("
             "hours_id INTEGER PRIMARY KEY AUTOINCREMENT, "

@@ -3,6 +3,8 @@
 #include <QFile>
 #include <QDebug>
 #include <QXmlStreamReader>
+#include <QDateTime>
+#include <QFileInfo>
 #include <cstdio>
 
 PlxParser::PlxParser() {}
@@ -18,6 +20,7 @@ bool PlxParser::parse(const QString &filePath)
     rawPlanEntries.clear();
 
     qDebug() << "[PlxParser] Starting parse of:" << filePath;
+    planInfo["filename"] = QFileInfo(filePath).fileName();
     parseXml(filePath);
 
     qDebug() << "[PlxParser] XML parsing finished. Raw entries:" << rawPlanEntries.size();
@@ -107,16 +110,27 @@ void PlxParser::parseXml(const QString &filePath)
                 }
             }
             
-            // 4. Метаданные (Титул/План)
-            if (name == "Титул" || name == "План" || name == "Документ") {
-                if (planInfo.value("lp_year").toString().isEmpty())
-                    planInfo["lp_year"] = attrs.value("ГодНачалаПодготовки").toString();
+            // 4. Метаданные (Титул/План/ООП)
+            if (name == "Титул" || name == "План" || name == "Документ" || name == "УчебныйПлан" || name == "ООП") {
+                if (planInfo.value("lp_year").toString().isEmpty()) {
+                    QString year = attrs.value("ГодНачалаПодготовки").toString();
+                    if (year.isEmpty()) year = attrs.value("Год").toString();
+                    planInfo["lp_year"] = year;
+                }
                 
-                if (planInfo.value("specialisation").toString().isEmpty())
-                    planInfo["specialisation"] = attrs.value("Название").toString();
+                if (planInfo.value("specialisation").toString().isEmpty()) {
+                    QString spec = attrs.value("Название").toString();
+                    if (spec.isEmpty()) spec = attrs.value("Направление").toString();
+                    if (spec.isEmpty()) spec = attrs.value("Наименование").toString();
+                    if (spec.isEmpty()) spec = attrs.value("Специальность").toString();
+                    planInfo["specialisation"] = spec;
+                }
                 
-                if (planInfo.value("specialisation_code").toString().isEmpty())
-                    planInfo["specialisation_code"] = attrs.value("Шифр").toString();
+                if (planInfo.value("specialisation_code").toString().isEmpty()) {
+                    QString code = attrs.value("Шифр").toString();
+                    if (code.isEmpty()) code = attrs.value("Код").toString();
+                    planInfo["specialisation_code"] = code;
+                }
             }
         }
     }
@@ -167,6 +181,7 @@ bool PlxParser::saveToDatabase()
     QString lpYear = planInfo.value("lp_year").toString();
     QString specName = planInfo.value("specialisation").toString();
     QString specCode = planInfo.value("specialisation_code").toString();
+    if (specName.isEmpty()) specName = planInfo.value("filename").toString();
     if (specName.isEmpty()) specName = "Unknown";
     if (specCode.isEmpty()) specCode = "00.00.00";
 
@@ -177,8 +192,11 @@ bool PlxParser::saveToDatabase()
         sId = conn->execute("SELECT last_insert_rowid() as id;").first()["id"].toInt();
     } else sId = res.first()["specialisation_id"].toInt();
 
-    conn->executeSafe("INSERT INTO LEARNING_PLAN (lp_year, learning_form, specialisation) VALUES (?,?,?);",
-                      {lpYear, planInfo.value("learning_form", "Очная"), sId});
+    QString lastUpdate = QDateTime::currentDateTime().toString("dd.MM.yyyy HH:mm:ss");
+    QString filename = planInfo.value("filename").toString();
+
+    conn->executeSafe("INSERT INTO LEARNING_PLAN (lp_year, learning_form, specialisation, last_update, filename) VALUES (?,?,?,?,?);",
+                      {lpYear, planInfo.value("learning_form", "Очная"), sId, lastUpdate, filename});
     int lpId = conn->execute("SELECT last_insert_rowid() as id;").first()["id"].toInt();
 
     for (auto it = structuredDisciplines.begin(); it != structuredDisciplines.end(); ++it) {

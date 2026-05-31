@@ -13,12 +13,34 @@ DisciplineDictionary::DisciplineDictionary(QString name) : BaseDictionary(name)
     get();
 }
 
+void DisciplineDictionary::prepareTable()
+{
+    BaseDictionary::prepareTable();
+    QHeaderView *header = table->horizontalHeader();
+    
+    // Включаем интерактивный режим для всех колонок, чтобы пользователь мог их менять
+    header->setSectionResizeMode(QHeaderView::Interactive);
+    
+    // Устанавливаем разумные начальные размеры
+    table->setColumnWidth(0, 50);  // ID
+    table->setColumnWidth(1, 350); // Название дисциплины
+    table->setColumnWidth(2, 250); // План (с датой)
+    
+    // Для колонок с часами (начиная с 6-й) ставим небольшую ширину
+    for(int i = 4; i < model.columnCount(); ++i) {
+        table->setColumnWidth(i, 70);
+    }
+    
+    // Разрешаем последней колонке растягиваться, но при этом она остается интерактивной
+    header->setStretchLastSection(true);
+}
+
 void DisciplineDictionary::get()
 {
     model.removeRows(0, model.rowCount());
     auto data = conn->execute(
         "SELECT d.discipline_id, d.discipline_name, "
-        "lp.lp_year || ' (' || s.name || ')' as plan_info, "
+        "lp.lp_year || ' (' || s.name || ') [' || COALESCE(lp.last_update, 'нет даты') || ']' as plan_info, "
         "af.af_name, d.semester, d.course, "
         "h.lectures, h.seminars, h.labs, h.tests, h.consult, h.exam "
         "FROM DISCIPLINE d "
@@ -26,7 +48,7 @@ void DisciplineDictionary::get()
         "LEFT JOIN SPECIALISATION s ON lp.specialisation = s.specialisation_id "
         "LEFT JOIN ATTEST_FORM af ON d.attest_form = af.af_id "
         "LEFT JOIN HOURS h ON d.hours = h.hours_id "
-        "ORDER BY d.course, d.semester, d.discipline_name;"
+        "ORDER BY lp.lp_id DESC, d.course, d.semester, d.discipline_name;"
     );
 
     for (const auto& row : data) {
