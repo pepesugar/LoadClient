@@ -5,6 +5,7 @@
 #include <QXmlStreamReader>
 #include <QDateTime>
 #include <QFileInfo>
+#include <algorithm>
 #include <cstdio>
 
 PlxParser::PlxParser() {}
@@ -166,6 +167,26 @@ void PlxParser::processPlanEntries()
 
         QString wkKey = QString::number(entry.workKindCode);
         disc.semesters[key].hoursBreakdown[wkKey] += entry.value;
+
+        // Собираем формы аттестации (коды 1-5)
+        if (entry.workKindCode >= 1 && entry.workKindCode <= 5) {
+            QString attName;
+            switch(entry.workKindCode) {
+                case 1: attName = "Экзамен"; break;
+                case 2: attName = "Зачет"; break;
+                case 3: attName = "Зачет с оценкой"; break;
+                case 4: attName = "Курсовой проект"; break;
+                case 5: attName = "Курсовая работа"; break;
+            }
+            
+            bool found = false;
+            for(auto &p : disc.semesters[key].attestations) {
+                if(p.first == entry.workKindCode) { found = true; break; }
+            }
+            if(!found) {
+                disc.semesters[key].attestations.append({entry.workKindCode, attName});
+            }
+        }
     }
     
     qDebug() << "[PlxParser] Disciplines after processing:" << structuredDisciplines.size();
@@ -203,10 +224,17 @@ bool PlxParser::saveToDatabase()
         auto &disc = it.value();
         for (auto &sem : disc.semesters) {
             QStringList atts;
-            for(auto &a : sem.attestations) atts << a.second;
+            // Сортируем аттестации по коду, чтобы они шли в логичном порядке (Экзамен, потом остальное)
+            auto sortedAtts = sem.attestations;
+            std::sort(sortedAtts.begin(), sortedAtts.end(), [](const QPair<int, QString> &a, const QPair<int, QString> &b) {
+                return a.first < b.first;
+            });
+
+            for(auto &a : sortedAtts) atts << a.second;
             
-            if ((sem.hoursBreakdown.contains("1") || sem.hoursBreakdown.contains("Экзамен")) && !atts.contains("Экзамен")) {
-                atts << "Экзамен";
+            // Если часов на экзамен > 0, но в аттестациях его нет (редкий случай для старых форматов)
+            if (sem.hoursBreakdown.value("1", 0) > 0 && !atts.contains("Экзамен")) {
+                atts.prepend("Экзамен");
             }
             
             QString afName = atts.isEmpty() ? "Нет" : atts.join(" + ");
@@ -223,13 +251,13 @@ bool PlxParser::saveToDatabase()
             double tests = sem.hoursBreakdown.value("108", 0) + sem.hoursBreakdown.value("113", 0);
             double consult = sem.hoursBreakdown.value("141", 0);
             double ex = sem.hoursBreakdown.value("1", 0);
+            double total = sem.hoursBreakdown.value("1000", 0);
 
-            if (lec == 0 && pr == 0 && lab == 0 && ex == 0) {
-                 double total = sem.hoursBreakdown.value("1000", 0);
-                 if (total > 0) tests = total;
+            if (lec == 0 && pr == 0 && lab == 0 && ex == 0 && total > 0) {
+                 tests = total; // Fallback for specific plans where only total is given
             }
 
-            int hId = conn->getOrCreateHours(lec, pr, lab, tests, consult, ex);
+            int hId = conn->getOrCreateHours(lec, pr, lab, tests, consult, ex, total);
 
             conn->executeSafe("INSERT INTO DISCIPLINE (discipline_name, attest_form, learning_plan, hours, course, semester) VALUES (?,?,?,?,?,?);",
                               {disc.name, afId, lpId, hId, sem.course, sem.semester});

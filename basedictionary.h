@@ -71,11 +71,11 @@ protected:
 
     virtual void get() = 0;  // Вызывается для получения данных из БД
     virtual void addData() = 0; // Для добавления новых данных
-    virtual void removeData() = 0; // Для удаления строки данных
+    virtual void removeData(); // Для удаления строки данных
     virtual bool deleteRecord(const QVariant& id) = 0; // Для удаления по ID (без get())
     virtual void editData() = 0; // Для редактирования строки данных
     virtual void prepareTable();
-    void removeSelectedData(); // Удаление нескольких выделенных строк
+    void removeSelectedData(QString confirmMessage = ""); // Удаление нескольких выделенных строк
     QModelIndex currentSourceIndex() const;
 
 protected slots:

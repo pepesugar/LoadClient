@@ -55,14 +55,6 @@ void DepartmentsDictionary::addData()
     }
 }
 
-void DepartmentsDictionary::removeData()
-{
-    QModelIndex index = currentSourceIndex();
-    if (!index.isValid()) return;
-
-    QVariant id = model.data(model.index(index.row(), 0));
-    if (deleteRecord(id)) get();
-}
 
 bool DepartmentsDictionary::deleteRecord(const QVariant& id)
 {

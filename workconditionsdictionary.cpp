@@ -55,14 +55,6 @@ void WorkConditionsDictionary::addData()
     }
 }
 
-void WorkConditionsDictionary::removeData()
-{
-    QModelIndex index = currentSourceIndex();
-    if (!index.isValid()) return;
-
-    QVariant id = model.data(model.index(index.row(), 0));
-    if (deleteRecord(id)) get();
-}
 
 bool WorkConditionsDictionary::deleteRecord(const QVariant& id)
 {

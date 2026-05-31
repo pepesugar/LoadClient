@@ -123,14 +123,6 @@ void GroupDictionary::addData()
     }
 }
 
-void GroupDictionary::removeData()
-{
-    QModelIndex index = currentSourceIndex();
-    if (!index.isValid()) return;
-
-    QVariant id = model.data(model.index(index.row(), 0));
-    if (deleteRecord(id)) get();
-}
 
 bool GroupDictionary::deleteRecord(const QVariant& id)
 {

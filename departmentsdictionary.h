@@ -10,7 +10,6 @@ class DepartmentsDictionary : public BaseDictionary
 private:
     void get() override;
     void addData() override;
-    void removeData() override;
     bool deleteRecord(const QVariant& id) override;
     void editData() override;
 public:

@@ -1,6 +1,7 @@
 #include "basedictionary.h"
 #include "mainwindow.h"
 #include <QPushButton>
+#include <QMessageBox>
 
 BaseDictionary::BaseDictionary(QString windowName)
 {
@@ -73,10 +74,30 @@ QModelIndex BaseDictionary::currentSourceIndex() const
     return proxyModel->mapToSource(idx);
 }
 
-void BaseDictionary::removeSelectedData()
+void BaseDictionary::removeData()
+{
+    removeSelectedData();
+}
+
+void BaseDictionary::removeSelectedData(QString confirmMessage)
 {
     auto selectedRows = table->selectionModel()->selectedRows();
+    if (selectedRows.isEmpty()) {
+        QModelIndex current = table->currentIndex();
+        if (current.isValid()) {
+            selectedRows.append(current);
+        }
+    }
+    
     if (selectedRows.isEmpty()) return;
+
+    if (confirmMessage.isEmpty()) {
+        confirmMessage = QString("Удалить выбранные записи (%1)?").arg(selectedRows.size());
+    }
+
+    auto reply = QMessageBox::question(this, "Подтверждение", confirmMessage,
+                                     QMessageBox::Yes | QMessageBox::No);
+    if (reply != QMessageBox::Yes) return;
 
     QList<QVariant> ids;
     for (const auto& proxyIdx : selectedRows) {

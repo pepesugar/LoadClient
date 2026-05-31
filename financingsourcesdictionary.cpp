@@ -54,14 +54,6 @@ void FinancingSourcesDictionary::addData()
     }
 }
 
-void FinancingSourcesDictionary::removeData()
-{
-    QModelIndex index = currentSourceIndex();
-    if (!index.isValid()) return;
-
-    QVariant id = model.data(model.index(index.row(), 0));
-    if (deleteRecord(id)) get();
-}
 
 bool FinancingSourcesDictionary::deleteRecord(const QVariant& id)
 {

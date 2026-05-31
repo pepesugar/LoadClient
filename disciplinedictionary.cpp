@@ -7,7 +7,7 @@ DisciplineDictionary::DisciplineDictionary(QString name) : BaseDictionary(name)
     table = new QTableView(container);
     mainLayout->addWidget(table);
     
-    model.setHorizontalHeaderLabels({"ID", "Название", "План", "Форма атт.", "Семестр", "Курс", "Лекции", "Прак.", "Лаб.", "Зачеты", "Конс.", "Экз."});
+    model.setHorizontalHeaderLabels({"ID", "Название", "План", "Форма атт.", "Семестр", "Курс", "Всего", "Лекции", "Прак.", "Лаб.", "Зачеты", "Конс.", "Экз."});
     
     prepareTable();
     get();
@@ -42,7 +42,7 @@ void DisciplineDictionary::get()
         "SELECT d.discipline_id, d.discipline_name, "
         "lp.lp_year || ' (' || s.name || ') [' || COALESCE(lp.last_update, 'нет даты') || ']' as plan_info, "
         "af.af_name, d.semester, d.course, "
-        "h.lectures, h.seminars, h.labs, h.tests, h.consult, h.exam "
+        "h.total, h.lectures, h.seminars, h.labs, h.tests, h.consult, h.exam "
         "FROM DISCIPLINE d "
         "LEFT JOIN LEARNING_PLAN lp ON d.learning_plan = lp.lp_id "
         "LEFT JOIN SPECIALISATION s ON lp.specialisation = s.specialisation_id "
@@ -59,6 +59,7 @@ void DisciplineDictionary::get()
         items << new QStandardItem(row["af_name"].toString());
         items << new QStandardItem(row["semester"].toString());
         items << new QStandardItem(row["course"].toString());
+        items << new QStandardItem(row["total"].toString());
         items << new QStandardItem(row["lectures"].toString());
         items << new QStandardItem(row["seminars"].toString());
         items << new QStandardItem(row["labs"].toString());
@@ -84,15 +85,17 @@ void DisciplineDictionary::editData()
     int row = index.row();
     QVariant id = model.data(model.index(row, 0));
     QString name = model.data(model.index(row, 1)).toString();
-    double lec = model.data(model.index(row, 6)).toDouble();
-    double pr = model.data(model.index(row, 7)).toDouble();
-    double lab = model.data(model.index(row, 8)).toDouble();
-    double tests = model.data(model.index(row, 9)).toDouble();
-    double consult = model.data(model.index(row, 10)).toDouble();
-    double ex = model.data(model.index(row, 11)).toDouble();
+    double total = model.data(model.index(row, 6)).toDouble();
+    double lec = model.data(model.index(row, 7)).toDouble();
+    double pr = model.data(model.index(row, 8)).toDouble();
+    double lab = model.data(model.index(row, 9)).toDouble();
+    double tests = model.data(model.index(row, 10)).toDouble();
+    double consult = model.data(model.index(row, 11)).toDouble();
+    double ex = model.data(model.index(row, 12)).toDouble();
 
     QList<FieldInfo> fields = {
         {"Название:", FieldType::Text, {}, {}, name},
+        {"Всего часов:", FieldType::Double, {}, {}, total},
         {"Лекции:", FieldType::Double, {}, {}, lec},
         {"Практики:", FieldType::Double, {}, {}, pr},
         {"Лабораторные:", FieldType::Double, {}, {}, lab},
@@ -106,14 +109,15 @@ void DisciplineDictionary::editData()
     {
         QList<QVariant> values = form.getValues();
         QString newName = values[0].toString();
-        double newLec = values[1].toDouble();
-        double newPr = values[2].toDouble();
-        double newLab = values[3].toDouble();
-        double newTests = values[4].toDouble();
-        double newConsult = values[5].toDouble();
-        double newEx = values[6].toDouble();
+        double newTotal = values[1].toDouble();
+        double newLec = values[2].toDouble();
+        double newPr = values[3].toDouble();
+        double newLab = values[4].toDouble();
+        double newTests = values[5].toDouble();
+        double newConsult = values[6].toDouble();
+        double newEx = values[7].toDouble();
 
-        int hId = conn->getOrCreateHours(newLec, newPr, newLab, newTests, newConsult, newEx);
+        int hId = conn->getOrCreateHours(newLec, newPr, newLab, newTests, newConsult, newEx, newTotal);
 
         if (conn->executeSafe("UPDATE DISCIPLINE SET discipline_name = ?, hours = ? WHERE discipline_id = ?;", 
                              {newName, hId, id})) {

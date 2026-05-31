@@ -82,14 +82,6 @@ void UserDictionary::addData()
     }
 }
 
-void UserDictionary::removeData()
-{
-    QModelIndex index = currentSourceIndex();
-    if (!index.isValid()) return;
-
-    QVariant id = model.data(model.index(index.row(), 0));
-    if (deleteRecord(id)) get();
-}
 
 bool UserDictionary::deleteRecord(const QVariant& id)
 {

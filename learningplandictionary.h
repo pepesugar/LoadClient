@@ -14,7 +14,6 @@ private:
     void removeData() override;
     bool deleteRecord(const QVariant& id) override;
     void editData() override;
-    void prepareTable() override;
 
 public:
     LearningPlanDictionary(QString windowName);

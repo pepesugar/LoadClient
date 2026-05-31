@@ -181,31 +181,7 @@ void LearningPlanDictionary::addData()
 
 void LearningPlanDictionary::removeData()
 {
-    auto selectedRows = table->selectionModel()->selectedRows();
-    if (selectedRows.isEmpty()) {
-        QModelIndex current = table->currentIndex();
-        if (current.isValid()) {
-            selectedRows.append(current);
-        }
-    }
-    
-    if (selectedRows.isEmpty()) return;
-
-    auto reply = QMessageBox::question(this, "Подтверждение",
-        QString("Удалить выбранные учебные планы (%1) и все связанные с ними дисциплины, группы и распределения?").arg(selectedRows.size()),
-        QMessageBox::Yes | QMessageBox::No);
-    if (reply != QMessageBox::Yes) return;
-
-    QList<QVariant> ids;
-    for (const auto& proxyIdx : selectedRows) {
-        QModelIndex srcIdx = proxyModel->mapToSource(proxyIdx);
-        ids << model.data(model.index(srcIdx.row(), 0));
-    }
-
-    for (const auto& id : ids) {
-        deleteRecord(id);
-    }
-    get();
+    removeSelectedData("Удалить выбранные учебные планы и все связанные с ними дисциплины, группы и распределения?");
 }
 
 bool LearningPlanDictionary::deleteRecord(const QVariant& id)
