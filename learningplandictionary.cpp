@@ -7,6 +7,11 @@
 #include <QSpinBox>
 #include <QLineEdit>
 #include <QDialogButtonBox>
+#include <QTableWidget>
+#include <QHeaderView>
+#include <QDate>
+#include <QSet>
+#include <algorithm>
 
 LearningPlanDictionary::LearningPlanDictionary(QString windowName) : BaseDictionary(windowName)
 {
@@ -53,6 +58,7 @@ void LearningPlanDictionary::addData()
 
     auto *yearInput = new QSpinBox(&dialog);
     yearInput->setMaximum(100000);
+    yearInput->setValue(QDate::currentDate().year());
     layout->addRow("Год:", yearInput);
 
     auto *fileRow = new QWidget(&dialog);
@@ -82,16 +88,69 @@ void LearningPlanDictionary::addData()
     if (dialog.exec() == QDialog::Accepted && !selectedPath.isEmpty())
     {
         QString year = QString::number(yearInput->value());
-
         PlxParser parser;
 
         if (parser.parse(selectedPath)) {
             parser.setYear(year);
-            if (parser.saveToDatabase()) {
-                QMessageBox::information(this, "Успех", "Учебный план успешно импортирован");
-                get();
-            } else {
-                QMessageBox::critical(this, "Ошибка", "Не удалось сохранить данные в базу");
+            
+            // ПРЕДПРОСМОТР
+            QDialog preview(this);
+            preview.setWindowTitle("Предпросмотр данных плана");
+            preview.resize(1000, 600);
+            auto *pLayout = new QVBoxLayout(&preview);
+            
+            auto *tw = new QTableWidget(&preview);
+            auto structured = parser.getStructuredDisciplines();
+            
+            // Собираем все уникальные коды работ, которые есть в данных
+            QSet<QString> workCodes;
+            for(auto &d : structured) for(auto &s : d.semesters) {
+                for(auto it = s.hoursBreakdown.begin(); it != s.hoursBreakdown.end(); ++it)
+                    workCodes.insert(it.key());
+            }
+            QStringList sortedCodes = workCodes.values();
+            std::sort(sortedCodes.begin(), sortedCodes.end());
+            
+            tw->setColumnCount(4 + sortedCodes.size());
+            QStringList headers = {"Дисциплина", "Курс", "Сем.", "Атт."};
+            for(const QString &c : sortedCodes) headers << "Код " + c;
+            tw->setHorizontalHeaderLabels(headers);
+            
+            int row = 0;
+            for(auto &disc : structured) {
+                for(auto &sem : disc.semesters) {
+                    tw->insertRow(row);
+                    tw->setItem(row, 0, new QTableWidgetItem(disc.name));
+                    tw->setItem(row, 1, new QTableWidgetItem(QString::number(sem.course)));
+                    tw->setItem(row, 2, new QTableWidgetItem(QString::number(sem.semester)));
+                    
+                    QStringList atts;
+                    for(auto &a : sem.attestations) atts << a.second;
+                    tw->setItem(row, 3, new QTableWidgetItem(atts.join(", ")));
+                    
+                    for(int i=0; i < sortedCodes.size(); ++i) {
+                        double val = sem.hoursBreakdown.value(sortedCodes[i], 0);
+                        tw->setItem(row, 4 + i, new QTableWidgetItem(QString::number(val)));
+                    }
+                    row++;
+                }
+            }
+            tw->horizontalHeader()->setSectionResizeMode(QHeaderView::ResizeToContents);
+            pLayout->addWidget(tw);
+            
+            auto *pButtons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &preview);
+            pButtons->button(QDialogButtonBox::Ok)->setText("Импортировать в БД");
+            connect(pButtons, &QDialogButtonBox::accepted, &preview, &QDialog::accept);
+            connect(pButtons, &QDialogButtonBox::rejected, &preview, &QDialog::reject);
+            pLayout->addWidget(pButtons);
+            
+            if (preview.exec() == QDialog::Accepted) {
+                if (parser.saveToDatabase()) {
+                    QMessageBox::information(this, "Успех", "Учебный план успешно импортирован");
+                    get();
+                } else {
+                    QMessageBox::critical(this, "Ошибка", "Не удалось сохранить данные в базу");
+                }
             }
         } else {
             QMessageBox::critical(this, "Ошибка", "Ошибка при парсинге файла");

@@ -46,6 +46,11 @@ private:
 
     void processPlanEntries();
     void parseXml(const QString &filePath);
+
+public:
+    QMap<int, DisciplineData> getStructuredDisciplines() const { return structuredDisciplines; }
+    QMap<int, QString> getWorkKinds() const { return workKinds; }
+    QVariantMap getPlanInfo() const { return planInfo; }
 };
 
 #endif // PLXPARSER_H
