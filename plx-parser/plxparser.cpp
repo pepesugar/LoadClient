@@ -48,22 +48,27 @@ void PlxParser::parseXml(const QString &filePath)
             QString name = xml.name().toString(); 
             QXmlStreamAttributes attrs = xml.attributes();
             
-            // 1. Поиск дисциплин по атрибутам
-            QString dCodeVal = attrs.value("Код").toString();
-            if (dCodeVal.isEmpty()) dCodeVal = attrs.value("КодСтроки").toString();
-            
-            QString dNameVal = attrs.value("Наименование").toString();
-            if (dNameVal.isEmpty()) dNameVal = attrs.value("Дисциплина").toString();
-            
-            if (!dCodeVal.isEmpty() && !dNameVal.isEmpty()) {
-                int code = qAbs(dCodeVal.toInt());
-                if (code != 0) {
-                    disciplinesMap[code] = dNameVal;
-                    if (!structuredDisciplines.contains(code)) {
-                        DisciplineData disc;
-                        disc.code = code;
-                        disc.name = dNameVal;
-                        structuredDisciplines[code] = disc;
+            // 0. Пропуск нерелевантных разделов
+            if (name == "Компетенции" || name == "ПланыКомпетенции" || name == "СпискиКомпетенций") {
+                xml.skipCurrentElement();
+                continue;
+            }
+
+            // 1. Поиск дисциплин только в ПланыСтроки
+            if (name == "ПланыСтроки") {
+                QString dCodeVal = attrs.value("Код").toString();
+                QString dNameVal = attrs.value("Дисциплина").toString();
+                
+                if (!dCodeVal.isEmpty() && !dNameVal.isEmpty()) {
+                    int code = qAbs(dCodeVal.toInt());
+                    if (code != 0) {
+                        disciplinesMap[code] = dNameVal;
+                        if (!structuredDisciplines.contains(code)) {
+                            DisciplineData disc;
+                            disc.code = code;
+                            disc.name = dNameVal;
+                            structuredDisciplines[code] = disc;
+                        }
                     }
                 }
             }
@@ -75,37 +80,37 @@ void PlxParser::parseXml(const QString &filePath)
                 currentSemester = attrs.value("Номер").toInt();
             }
 
-            // 3. Поиск часов по наличию атрибута 'Количество' или 'Значение'
-            QString amountVal = attrs.value("Количество").toString();
-            if (amountVal.isEmpty()) amountVal = attrs.value("Значение").toString();
+            // 3. Поиск часов только в ПланыНовыеЧасы
+            if (name == "ПланыНовыеЧасы") {
+                QString amountVal = attrs.value("Количество").toString();
+                if (amountVal.isEmpty()) amountVal = attrs.value("Значение").toString();
 
-            if (!amountVal.isEmpty()) {
-                QString objCodeVal = attrs.value("КодОбъекта").toString();
-                if (objCodeVal.isEmpty()) objCodeVal = attrs.value("КодСтроки").toString();
-                if (objCodeVal.isEmpty() && (name.contains("Часы") || name.contains("Пункт"))) {
-                    objCodeVal = attrs.value("Код").toString();
-                }
+                if (!amountVal.isEmpty()) {
+                    QString objCodeVal = attrs.value("КодОбъекта").toString();
+                    if (objCodeVal.isEmpty()) objCodeVal = attrs.value("КодСтроки").toString();
+                    if (objCodeVal.isEmpty()) objCodeVal = attrs.value("Код").toString();
 
-                if (!objCodeVal.isEmpty()) {
-                    int dCode = qAbs(objCodeVal.toInt());
-                    double value = amountVal.replace(",", ".").toDouble();
-                    
-                    if (dCode != 0 && value > 0) {
-                        RawPlanEntry entry;
-                        entry.discCode = dCode;
-                        entry.value = value;
+                    if (!objCodeVal.isEmpty()) {
+                        int dCode = qAbs(objCodeVal.toInt());
+                        double value = amountVal.replace(",", ".").toDouble();
                         
-                        entry.workKindCode = attrs.value("КодВидаРаботы").toInt();
-                        if (entry.workKindCode == 0) entry.workKindCode = attrs.value("Код").toInt();
+                        if (dCode != 0 && value > 0) {
+                            RawPlanEntry entry;
+                            entry.discCode = dCode;
+                            entry.value = value;
+                            
+                            entry.workKindCode = attrs.value("КодВидаРаботы").toInt();
+                            if (entry.workKindCode == 0) entry.workKindCode = attrs.value("Код").toInt();
 
-                        entry.course = attrs.value("Курс").toInt();
-                        if (entry.course == 0) entry.course = currentCourse;
-                        
-                        entry.semester = attrs.value("Семестр").toInt();
-                        if (entry.semester == 0) entry.semester = currentSemester;
+                            entry.course = attrs.value("Курс").toInt();
+                            if (entry.course == 0) entry.course = currentCourse;
+                            
+                            entry.semester = attrs.value("Семестр").toInt();
+                            if (entry.semester == 0) entry.semester = currentSemester;
 
-                        if (entry.workKindCode != 0) {
-                            rawPlanEntries.append(entry);
+                            if (entry.workKindCode != 0) {
+                                rawPlanEntries.append(entry);
+                            }
                         }
                     }
                 }
