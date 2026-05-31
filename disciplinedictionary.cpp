@@ -1,0 +1,111 @@
+#include "disciplinedictionary.h"
+#include "universalentityform.h"
+#include <QHeaderView>
+
+DisciplineDictionary::DisciplineDictionary(QString name) : BaseDictionary(name)
+{
+    table = new QTableView(container);
+    mainLayout->addWidget(table);
+    
+    model.setHorizontalHeaderLabels({"ID", "Название", "План", "Форма атт.", "Семестр", "Курс", "Лекции", "Прак.", "Лаб.", "Зачеты", "Конс.", "Экз."});
+    
+    prepareTable();
+    get();
+}
+
+void DisciplineDictionary::get()
+{
+    model.removeRows(0, model.rowCount());
+    auto data = conn->execute(
+        "SELECT d.discipline_id, d.discipline_name, "
+        "lp.lp_year || ' (' || s.name || ')' as plan_info, "
+        "af.af_name, d.semester, d.course, "
+        "h.lectures, h.seminars, h.labs, h.tests, h.consult, h.exam "
+        "FROM DISCIPLINE d "
+        "LEFT JOIN LEARNING_PLAN lp ON d.learning_plan = lp.lp_id "
+        "LEFT JOIN SPECIALISATION s ON lp.specialisation = s.specialisation_id "
+        "LEFT JOIN ATTEST_FORM af ON d.attest_form = af.af_id "
+        "LEFT JOIN HOURS h ON d.hours = h.hours_id "
+        "ORDER BY d.course, d.semester, d.discipline_name;"
+    );
+
+    for (const auto& row : data) {
+        QList<QStandardItem*> items;
+        items << new QStandardItem(row["discipline_id"].toString());
+        items << new QStandardItem(row["discipline_name"].toString());
+        items << new QStandardItem(row["plan_info"].toString());
+        items << new QStandardItem(row["af_name"].toString());
+        items << new QStandardItem(row["semester"].toString());
+        items << new QStandardItem(row["course"].toString());
+        items << new QStandardItem(row["lectures"].toString());
+        items << new QStandardItem(row["seminars"].toString());
+        items << new QStandardItem(row["labs"].toString());
+        items << new QStandardItem(row["tests"].toString());
+        items << new QStandardItem(row["consult"].toString());
+        items << new QStandardItem(row["exam"].toString());
+        
+        for (auto item : items) item->setEditable(false);
+        model.appendRow(items);
+    }
+}
+
+void DisciplineDictionary::addData()
+{
+    // Implementation for manual adding if needed, but the user mainly wants to see imported data
+}
+
+void DisciplineDictionary::editData()
+{
+    QModelIndex index = currentSourceIndex();
+    if (!index.isValid()) return;
+
+    int row = index.row();
+    QVariant id = model.data(model.index(row, 0));
+    QString name = model.data(model.index(row, 1)).toString();
+    double lec = model.data(model.index(row, 6)).toDouble();
+    double pr = model.data(model.index(row, 7)).toDouble();
+    double lab = model.data(model.index(row, 8)).toDouble();
+    double tests = model.data(model.index(row, 9)).toDouble();
+    double consult = model.data(model.index(row, 10)).toDouble();
+    double ex = model.data(model.index(row, 11)).toDouble();
+
+    QList<FieldInfo> fields = {
+        {"Название:", FieldType::Text, {}, {}, name},
+        {"Лекции:", FieldType::Double, {}, {}, lec},
+        {"Практики:", FieldType::Double, {}, {}, pr},
+        {"Лабораторные:", FieldType::Double, {}, {}, lab},
+        {"Зачеты:", FieldType::Double, {}, {}, tests},
+        {"Консультации:", FieldType::Double, {}, {}, consult},
+        {"Экзамен:", FieldType::Double, {}, {}, ex}
+    };
+
+    UniversalEntityForm form(fields, "Редактирование дисциплины", this);
+    if (form.exec() == QDialog::Accepted)
+    {
+        QList<QVariant> values = form.getValues();
+        QString newName = values[0].toString();
+        double newLec = values[1].toDouble();
+        double newPr = values[2].toDouble();
+        double newLab = values[3].toDouble();
+        double newTests = values[4].toDouble();
+        double newConsult = values[5].toDouble();
+        double newEx = values[6].toDouble();
+
+        int hId = conn->getOrCreateHours(newLec, newPr, newLab, newTests, newConsult, newEx);
+
+        if (conn->executeSafe("UPDATE DISCIPLINE SET discipline_name = ?, hours = ? WHERE discipline_id = ?;", 
+                             {newName, hId, id})) {
+            get();
+        }
+    }
+}
+
+void DisciplineDictionary::removeData()
+{
+    removeSelectedData();
+}
+
+bool DisciplineDictionary::deleteRecord(const QVariant& id)
+{
+    return conn->executeSafe("DELETE FROM DISCIPLINE WHERE discipline_id = ?;", {id});
+}
