@@ -22,6 +22,7 @@ private slots:
     void get();
     void addData();
     void editData();
+    void deleteData();
 
 private:
     SQLiteConnector* conn;

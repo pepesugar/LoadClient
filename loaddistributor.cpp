@@ -4,6 +4,7 @@
 #include "universalentityform.h"
 #include <QHeaderView>
 #include <QDialog>
+#include <QMessageBox>
 
 LoadDistributor::LoadDistributor(QString windowName, QWidget *parent) : QMdiSubWindow(parent)
 {
@@ -33,6 +34,7 @@ LoadDistributor::LoadDistributor(QString windowName, QWidget *parent) : QMdiSubW
 
     connect(addButton, &QPushButton::clicked, this, &LoadDistributor::addData);
     connect(editSideButton, &QPushButton::clicked, this, &LoadDistributor::editData);
+    connect(deleteSideButton, &QPushButton::clicked, this, &LoadDistributor::deleteData);
 
     sideLayout->addWidget(addButton);
     sideLayout->addWidget(editSideButton);
@@ -105,10 +107,45 @@ void LoadDistributor::editData()
         if (lId == 0) {
             conn->executeSafe("DELETE FROM LOAD WHERE discipline_id = ? AND group_id = ?;", {row.disciplineId, row.groupId});
         } else {
-            conn->executeSafe("INSERT INTO LOAD (lecturer_id, group_id, discipline_id, hours_id) VALUES (?, ?, ?, ?) "
-                              "ON CONFLICT(discipline_id, group_id) DO UPDATE SET lecturer_id = excluded.lecturer_id;",
+            conn->executeSafe("DELETE FROM LOAD WHERE discipline_id = ? AND group_id = ?;", {row.disciplineId, row.groupId});
+            conn->executeSafe("INSERT INTO LOAD (lecturer_id, group_id, discipline_id, hours_id) VALUES (?, ?, ?, ?);",
                               {lId, row.groupId, row.disciplineId, row.hoursId});
         }
         get();
     }
+}
+
+void LoadDistributor::deleteData()
+{
+    auto selectedRows = table->selectionModel()->selectedRows();
+    if (selectedRows.isEmpty()) {
+        QModelIndex current = table->currentIndex();
+        if (current.isValid()) {
+            selectedRows.append(current);
+        }
+    }
+    
+    if (selectedRows.isEmpty()) return;
+
+    auto reply = QMessageBox::question(this, "Подтверждение", 
+                                       QString("Удалить выбранные записи нагрузки (%1)?").arg(selectedRows.size()),
+                                       QMessageBox::Yes | QMessageBox::No);
+    if (reply != QMessageBox::Yes) return;
+
+    QList<QPair<int, int>> recordsToDelete;
+    for (const auto& index : selectedRows) {
+        if (index.isValid()) {
+            int rowIdx = index.row();
+            const LoadRow &row = m_customModel->dataList().at(rowIdx);
+            recordsToDelete.append({row.disciplineId, row.groupId});
+        }
+    }
+
+    conn->execute("BEGIN TRANSACTION;");
+    for (const auto& pair : recordsToDelete) {
+        conn->executeSafe("DELETE FROM LOAD WHERE discipline_id = ? AND group_id = ?;", {pair.first, pair.second});
+    }
+    conn->execute("COMMIT;");
+
+    get();
 }

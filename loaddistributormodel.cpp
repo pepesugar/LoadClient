@@ -77,10 +77,11 @@ bool LoadDistributorModel::setData(const QModelIndex &index, const QVariant &val
                 {row.disciplineId, row.groupId}
             );
         } else {
+            m_db->executeSafe("DELETE FROM LOAD WHERE discipline_id = ? AND group_id = ?;",
+                              {row.disciplineId, row.groupId});
             m_db->executeSafe(
                 "INSERT INTO LOAD (lecturer_id, group_id, discipline_id, hours_id) "
-                "VALUES (?, ?, ?, ?) "
-                "ON CONFLICT(discipline_id, group_id) DO UPDATE SET lecturer_id = excluded.lecturer_id;",
+                "VALUES (?, ?, ?, ?);",
                 {lecturerId, row.groupId, row.disciplineId, row.hoursId}
             );
             ok = true;
@@ -109,7 +110,7 @@ void LoadDistributorModel::refresh()
         "JOIN HOURS h ON d.hours = h.hours_id "
         "JOIN LEARNING_PLAN lp ON d.learning_plan = lp.lp_id "
         "JOIN SPECIALISATION s ON lp.specialisation = s.specialisation_id "
-        "JOIN LOAD l ON l.discipline_id = d.discipline_id AND l.group_id = g.group_id "
+        "LEFT JOIN LOAD l ON l.discipline_id = d.discipline_id AND l.group_id = g.group_id "
         "LEFT JOIN LECTURER lec ON l.lecturer_id = lec.lecturer_id "
         "LEFT JOIN USER u ON lec.user_id = u.user_id "
         "LEFT JOIN DEPARTMENT dep ON lec.department_id = dep.department_id "
