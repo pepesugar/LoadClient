@@ -382,9 +382,9 @@ bool SQLiteConnector::executeSafe(QString query, const QList<QVariant> &args)
     return true;
 }
 
-int SQLiteConnector::getOrCreateHours(double lectures, double seminars, double labs, double tests, double consult, double exam, double total)
+int SQLiteConnector::getOrCreateHours(double lectures, double seminars, double labs, double tests, double consult, double exam, double total, double review, double self_study)
 {
-    qDebug() << "[SQLiteConnector] getOrCreateHours:" << lectures << seminars << labs << tests << consult << exam << "Total:" << total;
+    qDebug() << "[SQLiteConnector] getOrCreateHours:" << lectures << seminars << labs << tests << consult << exam << "Total:" << total << "Review:" << review << "SelfStudy:" << self_study;
     QString selectQuery = "SELECT hours_id FROM HOURS WHERE "
                           "ABS(lectures - ?) < 0.001 AND "
                           "ABS(seminars - ?) < 0.001 AND "
@@ -392,18 +392,19 @@ int SQLiteConnector::getOrCreateHours(double lectures, double seminars, double l
                           "ABS(tests - ?) < 0.001 AND "
                           "ABS(consult - ?) < 0.001 AND "
                           "ABS(exam - ?) < 0.001 AND "
-                          "ABS(total_hours - ?) < 0.001 AND "
-                          "ABS(total - ?) < 0.001;";
+                          "ABS(total - ?) < 0.001 AND "
+                          "ABS(review - ?) < 0.001 AND "
+                          "ABS(self_study - ?) < 0.001;";
     
-    QList<QVariant> args = {lectures, seminars, labs, tests, consult, exam, total, total};
+    QList<QVariant> args = {lectures, seminars, labs, tests, consult, exam, total, review, self_study};
     auto results = execute(selectQuery, args);
     
     if (!results.isEmpty()) {
         return results.first()["hours_id"].toInt();
     }
     
-    QString insertQuery = "INSERT INTO HOURS (lectures, seminars, labs, tests, consult, exam, total_hours, total) "
-                          "VALUES (?, ?, ?, ?, ?, ?, ?, ?);";
+    QString insertQuery = "INSERT INTO HOURS (lectures, seminars, labs, tests, consult, exam, total, review, self_study) "
+                          "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?);";
     
     if (executeSafe(insertQuery, args)) {
         auto lastId = execute("SELECT last_insert_rowid() as id;");
