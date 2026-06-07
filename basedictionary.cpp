@@ -19,12 +19,9 @@ BaseDictionary::BaseDictionary(QString windowName)
     auto* sideLayout = new QVBoxLayout(sidePanelButtons);
     sideLayout->setAlignment(Qt::AlignTop);
 
-    filterInput = new QLineEdit(sidePanelButtons);
-    filterInput->setPlaceholderText("Поиск...");
-    sideLayout->addWidget(filterInput);
-
     auto* addButton = new QPushButton("Добавить запись", sidePanelButtons);
     auto* exportButton = new QPushButton("Экспорт в CSV", sidePanelButtons); // Новая кнопка
+    refreshSideButton = new QPushButton("Обновить", sidePanelButtons);
     editSideButton = new QPushButton("Редактировать", sidePanelButtons);
     deleteSideButton = new QPushButton("Удалить", sidePanelButtons);
 
@@ -32,17 +29,23 @@ BaseDictionary::BaseDictionary(QString windowName)
     deleteSideButton->setEnabled(false);
 
     connect(addButton, &QPushButton::clicked, this, &BaseDictionary::addData);
+    connect(refreshSideButton, &QPushButton::clicked, this, &BaseDictionary::get);
     connect(editSideButton, &QPushButton::clicked, this, &BaseDictionary::editData);
     connect(deleteSideButton, &QPushButton::clicked, this, &BaseDictionary::removeData);
     connect(exportButton, &QPushButton::clicked, this, &BaseDictionary::exportToCSV); // Коннект экспорта
 
     sideLayout->addWidget(addButton);
     sideLayout->addWidget(exportButton); // Добавление кнопки в layout
+    sideLayout->addWidget(refreshSideButton);
     sideLayout->addWidget(editSideButton);
     sideLayout->addWidget(deleteSideButton);
 
 
     container->setLayout(mainLayout);
+    filterLayout = new QHBoxLayout();
+    filterLayout->setSpacing(5);
+    filterLayout->setContentsMargins(5, 5, 5, 5);
+    mainLayout->addLayout(filterLayout);
     setWidget(container);
 }
 
@@ -58,6 +61,24 @@ void BaseDictionary::prepareTable()
     table->horizontalHeader()->setStretchLastSection(true);
     table->resizeColumnsToContents();
     table->verticalHeader()->hide();
+
+    QLayoutItem *child;
+    while ((child = filterLayout->takeAt(0)) != nullptr) {
+        delete child->widget();
+        delete child;
+    }
+
+    for (int i = 0; i < model.columnCount(); ++i) {
+        QLineEdit* edit = new QLineEdit(this);
+        edit->setPlaceholderText(model.headerData(i, Qt::Horizontal).toString());
+        edit->setToolTip("Фильтр для: " + edit->placeholderText());
+        
+        connect(edit, &QLineEdit::textChanged, this, [this, i](const QString &text) {
+            proxyModel->setColumnFilter(i, text);
+        });
+        
+        filterLayout->addWidget(edit);
+    }
 
     table->setContextMenuPolicy(Qt::CustomContextMenu);
     connect(table, &QTableView::customContextMenuRequested, this, &BaseDictionary::showContextMenu);
@@ -124,10 +145,12 @@ void BaseDictionary::showContextMenu(const QPoint &pos)
     table->setCurrentIndex(index);
 
     QMenu menu(this);
+    auto *refreshAction = menu.addAction("Обновить");
     auto *editAction = menu.addAction("Редактировать");
     auto *deleteAction = menu.addAction("Удалить");
     auto *exportAction = menu.addAction("Экспорт в CSV");
 
+    connect(refreshAction, &QAction::triggered, this, &BaseDictionary::get);
     connect(editAction, &QAction::triggered, this, &BaseDictionary::editData);
     connect(deleteAction, &QAction::triggered, this, &BaseDictionary::removeData);
     connect(exportAction, &QAction::triggered, this, &BaseDictionary::exportToCSV);

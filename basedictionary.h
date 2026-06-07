@@ -22,18 +22,27 @@ class DictionaryFilterProxy : public QSortFilterProxyModel
 public:
     using QSortFilterProxyModel::QSortFilterProxyModel;
 
+    void setColumnFilter(int column, const QString &text)
+    {
+        m_columnFilters[column] = text;
+        invalidateFilter();
+    }
+
 protected:
     bool filterAcceptsRow(int sourceRow, const QModelIndex &sourceParent) const override
     {
-        QRegularExpression regex = filterRegularExpression();
-        if (!regex.isValid() || regex.pattern().isEmpty()) return true;
+        for (auto it = m_columnFilters.begin(); it != m_columnFilters.end(); ++it) {
+            int col = it.key();
+            QString filterText = it.value();
+            if (filterText.isEmpty()) continue;
 
-        for (int col = 0; col < sourceModel()->columnCount(sourceParent); ++col) {
             QModelIndex idx = sourceModel()->index(sourceRow, col, sourceParent);
             QString data = sourceModel()->data(idx).toString();
-            if (data.contains(regex)) return true;
+            if (!data.contains(filterText, Qt::CaseInsensitive)) {
+                return false;
+            }
         }
-        return false;
+        return true;
     }
 
     bool lessThan(const QModelIndex &left, const QModelIndex &right) const override
@@ -50,6 +59,9 @@ protected:
 
         return QSortFilterProxyModel::lessThan(left, right);
     }
+
+private:
+    QMap<int, QString> m_columnFilters;
 };
 
 class BaseDictionary : public QMdiSubWindow
@@ -60,6 +72,7 @@ protected:
     SQLiteConnector* conn;
     QWidget* container;
     QVBoxLayout* mainLayout;
+    QHBoxLayout* filterLayout;
     QTableView* table;
     QStandardItemModel model;
     
@@ -67,6 +80,7 @@ protected:
     QLineEdit* filterInput;
     QPushButton* editSideButton;
     QPushButton* deleteSideButton;
+    QPushButton* refreshSideButton;
     DictionaryFilterProxy* proxyModel;
 
     virtual void get() = 0;  // Вызывается для получения данных из БД
