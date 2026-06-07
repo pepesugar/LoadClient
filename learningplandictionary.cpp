@@ -90,17 +90,18 @@ void LearningPlanDictionary::addData()
     fileLayout->setContentsMargins(0, 0, 0, 0);
     auto *pathEdit = new QLineEdit(&dialog);
     pathEdit->setReadOnly(true);
+    pathEdit->setPlaceholderText("Выберите один или несколько файлов...");
     auto *browseBtn = new QPushButton("Обзор...", &dialog);
     fileLayout->addWidget(pathEdit);
     fileLayout->addWidget(browseBtn);
-    layout->addRow("Файл плана:", fileRow);
+    layout->addRow("Файлы планов:", fileRow);
 
-    QString selectedPath;
+    QStringList selectedPaths;
     connect(browseBtn, &QPushButton::clicked, [&]() {
-        QString filePath = QFileDialog::getOpenFileName(&dialog, "Выберите учебный план", "", "Планы (*.plx)");
-        if (!filePath.isEmpty()) {
-            pathEdit->setText(filePath);
-            selectedPath = filePath;
+        QStringList filePaths = QFileDialog::getOpenFileNames(&dialog, "Выберите учебные планы", "", "Планы (*.plx)");
+        if (!filePaths.isEmpty()) {
+            pathEdit->setText(QString("Выбрано файлов: %1").arg(filePaths.size()));
+            selectedPaths = filePaths;
         }
     });
 
@@ -109,76 +110,33 @@ void LearningPlanDictionary::addData()
     connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
     layout->addRow(buttons);
 
-    if (dialog.exec() == QDialog::Accepted && !selectedPath.isEmpty())
+    if (dialog.exec() == QDialog::Accepted && !selectedPaths.isEmpty())
     {
         QString year = QString::number(yearInput->value());
-        PlxParser parser;
+        int successCount = 0;
+        int failCount = 0;
 
-        if (parser.parse(selectedPath)) {
-            parser.setYear(year);
-            
-            // ПРЕДПРОСМОТР
-            QDialog preview(this);
-            preview.setWindowTitle("Предпросмотр данных плана");
-            preview.resize(1000, 600);
-            auto *pLayout = new QVBoxLayout(&preview);
-            
-            auto *tw = new QTableWidget(&preview);
-            auto structured = parser.getStructuredDisciplines();
-            
-            // Собираем все уникальные коды работ, которые есть в данных
-            QSet<QString> workCodes;
-            for(auto &d : structured) for(auto &s : d.semesters) {
-                for(auto it = s.hoursBreakdown.begin(); it != s.hoursBreakdown.end(); ++it)
-                    workCodes.insert(it.key());
-            }
-            QStringList sortedCodes = workCodes.values();
-            std::sort(sortedCodes.begin(), sortedCodes.end());
-            
-            tw->setColumnCount(4 + sortedCodes.size());
-            QStringList headers = {"Дисциплина", "Курс", "Сем.", "Атт."};
-            for(const QString &c : sortedCodes) headers << "Код " + c;
-            tw->setHorizontalHeaderLabels(headers);
-            
-            int row = 0;
-            for(auto &disc : structured) {
-                for(auto &sem : disc.semesters) {
-                    tw->insertRow(row);
-                    tw->setItem(row, 0, new QTableWidgetItem(disc.name));
-                    tw->setItem(row, 1, new QTableWidgetItem(QString::number(sem.course)));
-                    tw->setItem(row, 2, new QTableWidgetItem(QString::number(sem.semester)));
-                    
-                    QStringList atts;
-                    for(auto &a : sem.attestations) atts << a.second;
-                    tw->setItem(row, 3, new QTableWidgetItem(atts.join(", ")));
-                    
-                    for(int i=0; i < sortedCodes.size(); ++i) {
-                        double val = sem.hoursBreakdown.value(sortedCodes[i], 0);
-                        tw->setItem(row, 4 + i, new QTableWidgetItem(QString::number(val)));
-                    }
-                    row++;
-                }
-            }
-            tw->horizontalHeader()->setSectionResizeMode(QHeaderView::ResizeToContents);
-            pLayout->addWidget(tw);
-            
-            auto *pButtons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &preview);
-            pButtons->button(QDialogButtonBox::Ok)->setText("Импортировать в БД");
-            connect(pButtons, &QDialogButtonBox::accepted, &preview, &QDialog::accept);
-            connect(pButtons, &QDialogButtonBox::rejected, &preview, &QDialog::reject);
-            pLayout->addWidget(pButtons);
-            
-            if (preview.exec() == QDialog::Accepted) {
+        for (const QString &path : selectedPaths) {
+            PlxParser parser;
+            if (parser.parse(path)) {
+                parser.setYear(year);
                 if (parser.saveToDatabase()) {
-                    QMessageBox::information(this, "Успех", "Учебный план успешно импортирован");
-                    get();
+                    successCount++;
                 } else {
-                    QMessageBox::critical(this, "Ошибка", "Не удалось сохранить данные в базу");
+                    failCount++;
                 }
+            } else {
+                failCount++;
             }
-        } else {
-            QMessageBox::critical(this, "Ошибка", "Ошибка при парсинге файла");
         }
+
+        if (failCount == 0) {
+            QMessageBox::information(this, "Успех", QString("Успешно импортировано планов: %1").arg(successCount));
+        } else {
+            QMessageBox::warning(this, "Завершено с ошибками", 
+                                 QString("Импортировано: %1\nОшибок: %2").arg(successCount).arg(failCount));
+        }
+        get();
     }
 }
 
