@@ -7,7 +7,7 @@ DisciplineDictionary::DisciplineDictionary(QString name) : BaseDictionary(name)
     table = new QTableView(container);
     mainLayout->addWidget(table);
     
-    model.setHorizontalHeaderLabels({"ID", "Название", "Кафедра", "План", "Форма атт.", "Семестр", "Курс", "Всего", "Лекции", "Прак.", "Лаб.", "Зачеты", "Конс.", "Экз."});
+    model.setHorizontalHeaderLabels({"ID", "Название", "Кафедра", "План", "Форма атт.", "Семестр", "Курс", "Всего", "Лекции", "Прак.", "Лаб.", "Контроль", "Конс.", "Экзамен", "Сам. раб."});
     
     prepareTable();
     get();
@@ -43,7 +43,7 @@ void DisciplineDictionary::get()
         "SELECT d.discipline_id, d.discipline_name, dep.name as dept_name, "
         "lp.lp_year || ' (' || s.name || ') [' || COALESCE(lp.last_update, 'нет даты') || ']' as plan_info, "
         "af.af_name, d.semester, d.course, "
-        "h.total, h.lectures, h.seminars, h.labs, h.tests, h.consult, h.exam "
+        "h.total, h.lectures, h.seminars, h.labs, h.tests, h.consult, h.exam, h.self_study "
         "FROM DISCIPLINE d "
         "LEFT JOIN DEPARTMENT dep ON d.department_id = dep.department_id "
         "LEFT JOIN LEARNING_PLAN lp ON d.learning_plan = lp.lp_id "
@@ -69,6 +69,7 @@ void DisciplineDictionary::get()
         items << new QStandardItem(row["tests"].toString());
         items << new QStandardItem(row["consult"].toString());
         items << new QStandardItem(row["exam"].toString());
+        items << new QStandardItem(row["self_study"].toString());
         
         for (auto item : items) item->setEditable(false);
         model.appendRow(items);
@@ -95,6 +96,7 @@ void DisciplineDictionary::editData()
     double tests = model.data(model.index(row, 10)).toDouble();
     double consult = model.data(model.index(row, 11)).toDouble();
     double ex = model.data(model.index(row, 12)).toDouble();
+    double self = model.data(model.index(row, 13)).toDouble();
 
     QList<FieldInfo> fields = {
         {"Название:", FieldType::Text, {}, {}, name},
@@ -102,9 +104,10 @@ void DisciplineDictionary::editData()
         {"Лекции:", FieldType::Double, {}, {}, lec},
         {"Практики:", FieldType::Double, {}, {}, pr},
         {"Лабораторные:", FieldType::Double, {}, {}, lab},
-        {"Зачеты:", FieldType::Double, {}, {}, tests},
+        {"Контроль:", FieldType::Double, {}, {}, tests},
         {"Консультации:", FieldType::Double, {}, {}, consult},
-        {"Экзамен:", FieldType::Double, {}, {}, ex}
+        {"Экзамен:", FieldType::Double, {}, {}, ex},
+        {"Сам. раб.:", FieldType::Double, {}, {}, self}
     };
 
     UniversalEntityForm form(fields, "Редактирование дисциплины", this);
@@ -119,8 +122,9 @@ void DisciplineDictionary::editData()
         double newTests = values[5].toDouble();
         double newConsult = values[6].toDouble();
         double newEx = values[7].toDouble();
+        double newSelf = values[8].toDouble();
 
-        int hId = conn->getOrCreateHours(newLec, newPr, newLab, newTests, newConsult, newEx, newTotal);
+        int hId = conn->getOrCreateHours(newLec, newPr, newLab, newTests, newConsult, newEx, newTotal, 0, newSelf);
 
         if (conn->executeSafe("UPDATE DISCIPLINE SET discipline_name = ?, hours = ? WHERE discipline_id = ?;", 
                              {newName, hId, id})) {
