@@ -8,6 +8,8 @@
 #include <algorithm>
 #include <cstdio>
 
+#include <iostream>
+
 PlxParser::PlxParser() {}
 
 bool PlxParser::parse(const QString &filePath)
@@ -60,6 +62,11 @@ void PlxParser::parseXml(const QString &filePath)
                 QString dNameVal = attrs.value("Дисциплина").toString();
                 
                 if (!dCodeVal.isEmpty() && !dNameVal.isEmpty()) {
+                    if (dNameVal.startsWith("Элективные дисциплины") || dNameVal.startsWith("Модуль")) {
+                        qDebug() << "[PlxParser] Skipping meta-entry:" << dNameVal;
+                        continue;
+                    }
+
                     int code = qAbs(dCodeVal.toInt());
                     QString deptCode = attrs.value("КодКафедры").toString();
                     int dId = deptCode.isEmpty() ? 9999 : qAbs(deptCode.toInt());
@@ -88,12 +95,9 @@ void PlxParser::parseXml(const QString &filePath)
             // 3. Поиск часов только в ПланыНовыеЧасы
             if (name == "ПланыНовыеЧасы") {
                 QString amountVal = attrs.value("Количество").toString();
-                if (amountVal.isEmpty()) amountVal = attrs.value("Значение").toString();
 
                 if (!amountVal.isEmpty()) {
                     QString objCodeVal = attrs.value("КодОбъекта").toString();
-                    if (objCodeVal.isEmpty()) objCodeVal = attrs.value("КодСтроки").toString();
-                    if (objCodeVal.isEmpty()) objCodeVal = attrs.value("Код").toString();
 
                     if (!objCodeVal.isEmpty()) {
                         int dCode = qAbs(objCodeVal.toInt());
@@ -139,9 +143,6 @@ void PlxParser::parseXml(const QString &filePath)
                 
                 if (planInfo.value("specialisation").toString().isEmpty()) {
                     QString spec = attrs.value("Название").toString();
-                    if (spec.isEmpty()) spec = attrs.value("Направление").toString();
-                    if (spec.isEmpty()) spec = attrs.value("Наименование").toString();
-                    if (spec.isEmpty()) spec = attrs.value("Специальность").toString();
                     planInfo["specialisation"] = spec;
                 }
                 
@@ -163,6 +164,10 @@ void PlxParser::processPlanEntries()
     for (const auto &entry : rawPlanEntries) {
         int dCode = qAbs(entry.discCode);
         
+        if (!disciplinesMap.contains(dCode)) {
+            continue;
+        }
+
         if (!structuredDisciplines.contains(dCode)) {
             DisciplineData disc;
             disc.code = dCode;
@@ -187,15 +192,19 @@ void PlxParser::processPlanEntries()
         QString wkKey = QString::number(entry.workKindCode);
         disc.semesters[key].hoursBreakdown[wkKey] += entry.value;
 
-        // Собираем формы аттестации (коды 1-5)
-        if (entry.workKindCode >= 1 && entry.workKindCode <= 5) {
+        // Собираем формы аттестации (коды 1-9)
+        if (entry.workKindCode >= WorkKind::Exam && entry.workKindCode <= WorkKind::Essay) {
             QString attName;
             switch(entry.workKindCode) {
-                case 1: attName = "Экзамен"; break;
-                case 2: attName = "Зачет"; break;
-                case 3: attName = "Зачет с оценкой"; break;
-                case 4: attName = "Курсовой проект"; break;
-                case 5: attName = "Курсовая работа"; break;
+                case WorkKind::Exam: attName = "Экзамен"; break;
+                case WorkKind::Credit: attName = "Зачет"; break;
+                case WorkKind::CreditWithGrade: attName = "Зачет с оценкой"; break;
+                case WorkKind::CourseProject: attName = "Курсовой проект"; break;
+                case WorkKind::CourseWork: attName = "Курсовая работа"; break;
+                case WorkKind::ControlWork: attName = "Контрольная работа"; break;
+                case WorkKind::HomeControlWork: attName = "Домашняя контрольная работа"; break;
+                case WorkKind::Grade: attName = "Оценка"; break;
+                case WorkKind::Essay: attName = "Эссе"; break;
             }
             
             bool found = false;
@@ -208,7 +217,42 @@ void PlxParser::processPlanEntries()
         }
     }
     
-    qDebug() << "[PlxParser] Disciplines after processing:" << structuredDisciplines.size();
+    qDebug() << "[PlxParser] Disciplines before phantom filtering:" << structuredDisciplines.size();
+
+    auto it = structuredDisciplines.begin();
+    while (it != structuredDisciplines.end()) {
+        double totalHours = 0;
+        bool hasAttestation = false;
+        
+        auto semIt = it.value().semesters.begin();
+        while (semIt != it.value().semesters.end()) {
+            double semHours = 0;
+            for (auto hit = semIt.value().hoursBreakdown.begin(); hit != semIt.value().hoursBreakdown.end(); ++hit) {
+                int wk = hit.key().toInt();
+                if (wk != WorkKind::ZET && wk != WorkKind::TotalHours && wk != WorkKind::ReattestedHours) {
+                    semHours += hit.value();
+                }
+            }
+            if (semHours < 15.0 && semIt.value().attestations.isEmpty()) {
+                semIt = it.value().semesters.erase(semIt);
+            } else {
+                totalHours += semHours;
+                if (!semIt.value().attestations.isEmpty()) {
+                    hasAttestation = true;
+                }
+                ++semIt;
+            }
+        }
+
+        if (it.value().semesters.isEmpty() || (totalHours < 5.0 && !hasAttestation)) {
+            qDebug() << "[PlxParser] Removing phantom discipline:" << it.value().name << "Total Hours:" << totalHours;
+            it = structuredDisciplines.erase(it);
+        } else {
+            ++it;
+        }
+    }
+    
+    qDebug() << "[PlxParser] Disciplines final count:" << structuredDisciplines.size();
 }
 
 bool PlxParser::saveToDatabase()
@@ -256,7 +300,7 @@ bool PlxParser::saveToDatabase()
             for(auto &a : sortedAtts) atts << a.second;
             
             // Если часов на экзамен > 0, но в аттестациях его нет (редкий случай для старых форматов)
-            if (sem.hoursBreakdown.value("1", 0) > 0 && !atts.contains("Экзамен")) {
+            if (sem.hoursBreakdown.value(QString::number(WorkKind::Exam), 0) > 0 && !atts.contains("Экзамен")) {
                 atts.prepend("Экзамен");
             }
             
@@ -271,30 +315,37 @@ bool PlxParser::saveToDatabase()
                 afId = afRes.first()["af_id"].toInt();
             }
 
-            double lec = sem.hoursBreakdown.value("101", 0);
-            double pr = sem.hoursBreakdown.value("103", 0) + sem.hoursBreakdown.value("104", 0);
-            double lab = sem.hoursBreakdown.value("102", 0);
-            double tests = sem.hoursBreakdown.value("108", 0) + sem.hoursBreakdown.value("113", 0);
-            double consult = sem.hoursBreakdown.value("141", 0);
-            double ex = sem.hoursBreakdown.value("1", 0);
-            double cpc = sem.hoursBreakdown.value("105", 0);
+            double lec = sem.hoursBreakdown.value(QString::number(WorkKind::Lectures), 0);
+            double pr = sem.hoursBreakdown.value(QString::number(WorkKind::PracticalClasses), 0) + 
+                        sem.hoursBreakdown.value(QString::number(WorkKind::Seminars), 0) + 
+                        sem.hoursBreakdown.value(QString::number(WorkKind::ClassroomHours), 0);
+            double lab = sem.hoursBreakdown.value(QString::number(WorkKind::LaboratoryClasses), 0);
+            double tests = sem.hoursBreakdown.value(QString::number(WorkKind::ControlHours), 0) + 
+                           sem.hoursBreakdown.value(QString::number(WorkKind::ControlWorkHours), 0);
+            double consult = sem.hoursBreakdown.value(QString::number(WorkKind::Consultations), 0) + 
+                             sem.hoursBreakdown.value(QString::number(WorkKind::ConsultationsBy), 0);
+            double review = sem.hoursBreakdown.value(QString::number(WorkKind::Reviewing), 0) + 
+                            sem.hoursBreakdown.value(QString::number(WorkKind::ExternalReviewing), 0);
+            double self_study = sem.hoursBreakdown.value(QString::number(WorkKind::SelfStudy), 0);
+            double ex = sem.hoursBreakdown.value(QString::number(WorkKind::Exam), 0);
+            double cpc = sem.hoursBreakdown.value(QString::number(WorkKind::IndividualClasses), 0);
             
             // Если код 1 (экзамен) равен 1, скорее всего это флаг, а не часы
             double ex_hours = (ex > 1.5) ? ex : 0; 
 
-            double total = sem.hoursBreakdown.value("1000", 0);
+            double total = sem.hoursBreakdown.value(QString::number(WorkKind::TotalHours), 0);
             if (total == 0) total = sem.hoursBreakdown.value("100", 0);
-            if (total == 0) total = sem.hoursBreakdown.value("109", 0);
+            if (total == 0) total = sem.hoursBreakdown.value(QString::number(WorkKind::GroupExercises), 0);
 
             if (total == 0) {
-                total = lec + pr + lab + tests + consult + ex_hours + cpc;
+                total = lec + pr + lab + tests + consult + ex_hours + cpc + review + self_study;
             }
 
             if (lec == 0 && pr == 0 && lab == 0 && ex_hours == 0 && total > 0) {
                  tests = total; // Fallback for specific plans where only total is given
             }
 
-            int hId = conn->getOrCreateHours(lec, pr, lab, tests, consult, ex_hours, total);
+            int hId = conn->getOrCreateHours(lec, pr, lab, tests, consult, ex_hours, total, review, self_study);
 
             qDebug() << "[PlxParser] Inserting discipline:" << disc.name 
                      << "deptId:" << disc.departmentId

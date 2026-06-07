@@ -30,6 +30,62 @@ struct RawPlanEntry {
     double value;
 };
 
+namespace WorkKind {
+    const int Exam = 1;
+    const int Credit = 2;
+    const int CreditWithGrade = 3;
+    const int CourseProject = 4;
+    const int CourseWork = 5;
+    const int ControlWork = 6;
+    const int HomeControlWork = 7;
+    const int Grade = 8;
+    const int Essay = 9;
+    const int Report = 10;
+    const int RGR = 11;
+    const int OtherControls = 49;
+
+    const int ZET = 50;
+    const int Weeks = 51;
+
+    const int Management = 52;
+    const int Reviewing = 53;
+    const int ExternalReviewing = 54;
+    const int ConsultationsBy = 55;
+    const int Chairman = 56;
+    const int CommissionMember = 57;
+    const int Secretary = 58;
+    const int OverviewLectures = 59;
+    const int NormControl = 60;
+    const int Duty = 61;
+
+    const int Lectures = 101;
+    const int LaboratoryClasses = 102;
+    const int PracticalClasses = 103;
+    const int Seminars = 104;
+    const int IndividualClasses = 105;
+    const int SelfStudyControl = 106;
+    const int SelfStudy = 107;
+    const int ControlHours = 108;
+    const int GroupExercises = 109;
+    const int GroupClasses = 110;
+    const int TacticalClasses = 111;
+    const int CommandStaffExercises = 112;
+    const int ControlWorkHours = 113;
+    const int CourseProjecting = 114;
+    const int SelfStudyGuided = 115;
+    const int ClinicalPracticals = 116;
+    const int MethodologicalClasses = 117;
+    const int MedicalHistoryKeeping = 118;
+    const int Conferences = 119;
+    const int SmallGroupClasses = 139;
+    const int IndividualProject = 140;
+    const int Consultations = 141;
+    const int ClassroomHours = 142;
+
+    const int TotalHours = 1000;
+    const int ReattestedHours = 1004;
+}
+
 class PlxParser
 {
 public:
