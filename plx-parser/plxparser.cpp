@@ -21,6 +21,8 @@ bool PlxParser::parse(const QString &filePath)
     disciplineAttestations.clear();
     planInfo.clear();
     rawPlanEntries.clear();
+    learningFormsMap.clear();
+    educationLevelsMap.clear();
 
     qDebug() << "[PlxParser] Starting parse of:" << filePath;
     planInfo["filename"] = QFileInfo(filePath).fileName();
@@ -151,9 +153,66 @@ void PlxParser::parseXml(const QString &filePath)
                     if (code.isEmpty()) code = attrs.value("Код").toString();
                     planInfo["specialisation_code"] = code;
                 }
+
+                if (name == "ООП") {
+                    QString elCode = attrs.value("УровеньОбразования").toString();
+                    if (!elCode.isEmpty()) {
+                        planInfo["selected_el_id_oop"] = elCode.toInt();
+                    }
+                }
+
+                if (name == "Документ") {
+                    QString lfCode = attrs.value("КодФормыОбучения").toString();
+                    if (!lfCode.isEmpty()) {
+                        planInfo["selected_lf_id"] = lfCode.toInt();
+                    }
+                    QString elCodeDoc = attrs.value("КодУровняОбразования").toString();
+                    if (!elCodeDoc.isEmpty()) {
+                        planInfo["selected_el_id_doc"] = elCodeDoc.toInt();
+                    }
+                }
+            }
+
+            if (name == "ФормаОбучения") {
+                int code = attrs.value("Код").toInt();
+                QString lfName = attrs.value("ФормаОбучения").toString();
+                if (code != 0 && !lfName.isEmpty()) {
+                    learningFormsMap[code] = lfName;
+                }
+            }
+
+            if (name == "Уровень_образования") {
+                int code = attrs.value("Код_записи").toInt();
+                QString elName = attrs.value("Уровень").toString();
+                if (code != 0 && !elName.isEmpty()) {
+                    educationLevelsMap[code] = elName;
+                }
             }
         }
     }
+
+    if (planInfo.contains("selected_lf_id")) {
+        int id = planInfo["selected_lf_id"].toInt();
+        if (learningFormsMap.contains(id)) {
+            planInfo["learning_form_name"] = learningFormsMap[id];
+            qDebug() << "[PlxParser] Selected learning form:" << learningFormsMap[id] << "(code" << id << ")";
+        }
+    }
+
+    int elIdToResolve = -1;
+    if (planInfo.contains("selected_el_id_doc")) {
+        elIdToResolve = planInfo["selected_el_id_doc"].toInt();
+    } else if (planInfo.contains("selected_el_id_oop")) {
+        elIdToResolve = planInfo["selected_el_id_oop"].toInt();
+    }
+
+    if (elIdToResolve != -1) {
+        if (educationLevelsMap.contains(elIdToResolve)) {
+            planInfo["education_level_name"] = educationLevelsMap[elIdToResolve];
+            qDebug() << "[PlxParser] Selected education level:" << educationLevelsMap[elIdToResolve] << "(code" << elIdToResolve << ")";
+        }
+    }
+
     file.close();
 }
 
@@ -279,8 +338,24 @@ bool PlxParser::saveToDatabase()
     QString lastUpdate = QDateTime::currentDateTime().toString("dd.MM.yyyy HH:mm:ss");
     QString filename = planInfo.value("filename").toString();
 
-    conn->executeSafe("INSERT INTO LEARNING_PLAN (lp_year, learning_form, specialisation, last_update, filename) VALUES (?,?,?,?,?);",
-                      {lpYear, planInfo.value("learning_form", "Очная"), sId, lastUpdate, filename});
+    QString lfName = planInfo.value("learning_form_name", "Очная").toString();
+    auto lfRes = conn->execute("SELECT lf_id FROM LEARNING_FORM WHERE lf_name=?;", {lfName});
+    int lfId;
+    if (lfRes.isEmpty()) {
+        conn->executeSafe("INSERT INTO LEARNING_FORM (lf_name) VALUES (?);", {lfName});
+        lfId = conn->execute("SELECT last_insert_rowid() as id;").first()["id"].toInt();
+    } else lfId = lfRes.first()["lf_id"].toInt();
+
+    QString elName = planInfo.value("education_level_name", "Не указан").toString();
+    auto elRes = conn->execute("SELECT el_id FROM EDUCATION_LEVEL WHERE el_name=?;", {elName});
+    int elId;
+    if (elRes.isEmpty()) {
+        conn->executeSafe("INSERT INTO EDUCATION_LEVEL (el_name) VALUES (?);", {elName});
+        elId = conn->execute("SELECT last_insert_rowid() as id;").first()["id"].toInt();
+    } else elId = elRes.first()["el_id"].toInt();
+
+    conn->executeSafe("INSERT INTO LEARNING_PLAN (lp_year, learning_form, specialisation, last_update, filename, education_level) VALUES (?,?,?,?,?,?);",
+                      {lpYear, lfId, sId, lastUpdate, filename, elId});
     int lpId = conn->execute("SELECT last_insert_rowid() as id;").first()["id"].toInt();
 
     for (auto it = structuredDisciplines.begin(); it != structuredDisciplines.end(); ++it) {

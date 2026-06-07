@@ -102,6 +102,8 @@ private:
     QVariantMap planInfo;
     QList<RawPlanEntry> rawPlanEntries;
     QMap<int, QStringList> disciplineAttestations;
+    QMap<int, QString> learningFormsMap;
+    QMap<int, QString> educationLevelsMap;
 
     void processPlanEntries();
     void parseXml(const QString &filePath);

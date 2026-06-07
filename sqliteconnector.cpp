@@ -93,151 +93,64 @@ void SQLiteConnector::createSchema()
             "standard_number TEXT, "
             "standard_year TEXT);");
 
+    execute("CREATE TABLE IF NOT EXISTS LEARNING_FORM ("
+            "lf_id INTEGER PRIMARY KEY AUTOINCREMENT, "
+            "lf_name TEXT UNIQUE NOT NULL);");
+
+    execute("CREATE TABLE IF NOT EXISTS EDUCATION_LEVEL ("
+            "el_id INTEGER PRIMARY KEY, "
+            "el_name TEXT UNIQUE NOT NULL);");
+
     execute("CREATE TABLE IF NOT EXISTS LEARNING_PLAN ("
             "lp_id INTEGER PRIMARY KEY AUTOINCREMENT, "
             "lp_year TEXT, "
-            "learning_form TEXT, "
+            "learning_form INTEGER, "
             "specialisation INTEGER, "
+            "education_level INTEGER, "
             "last_update TEXT, "
             "filename TEXT, "
-            "FOREIGN KEY(specialisation) REFERENCES SPECIALISATION(specialisation_id));");
+            "FOREIGN KEY(specialisation) REFERENCES SPECIALISATION(specialisation_id), "
+            "FOREIGN KEY(learning_form) REFERENCES LEARNING_FORM(lf_id), "
+            "FOREIGN KEY(education_level) REFERENCES EDUCATION_LEVEL(el_id));");
 
-    // Миграция для LEARNING_PLAN
     auto lpColumns = execute("PRAGMA table_info(LEARNING_PLAN);");
     bool hasLastUpdate = false;
     bool hasFilename = false;
+    bool hasEducationLevel = false;
     for (const auto& col : lpColumns) {
         if (col["name"].toString() == "last_update") hasLastUpdate = true;
         if (col["name"].toString() == "filename") hasFilename = true;
+        if (col["name"].toString() == "education_level") hasEducationLevel = true;
     }
+    
     if (!hasLastUpdate) {
         execute("ALTER TABLE LEARNING_PLAN ADD COLUMN last_update TEXT;");
     }
     if (!hasFilename) {
         execute("ALTER TABLE LEARNING_PLAN ADD COLUMN filename TEXT;");
     }
-
-    execute("CREATE TABLE IF NOT EXISTS HOURS ("
-            "hours_id INTEGER PRIMARY KEY AUTOINCREMENT, "
-            "lectures REAL DEFAULT 0, "
-            "seminars REAL DEFAULT 0, "
-            "labs REAL DEFAULT 0, "
-            "tests REAL DEFAULT 0, "
-            "consult REAL DEFAULT 0, "
-            "exam REAL DEFAULT 0, "
-            "total REAL DEFAULT 0, "
-            "total_hours REAL DEFAULT 0);");
-
-    // Миграция для HOURS
-    auto hColumns = execute("PRAGMA table_info(HOURS);");
-    bool hasTotalHours = false;
-    bool hasTotal = false;
-    for (const auto& col : hColumns) {
-        if (col["name"].toString() == "total_hours") hasTotalHours = true;
-        if (col["name"].toString() == "total") hasTotal = true;
-    }
-    if (!hasTotalHours) {
-        execute("ALTER TABLE HOURS ADD COLUMN total_hours REAL DEFAULT 0;");
-    }
-    if (!hasTotal) {
-        execute("ALTER TABLE HOURS ADD COLUMN total REAL DEFAULT 0;");
+    if (!hasEducationLevel) {
+        execute("ALTER TABLE LEARNING_PLAN ADD COLUMN education_level INTEGER;");
     }
 
-    execute("DROP INDEX IF EXISTS idx_unique_hours;");
-    execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_unique_hours ON HOURS (lectures, seminars, labs, tests, consult, exam, total_hours, total);");
+    auto elColumns = execute("PRAGMA table_info(EDUCATION_LEVEL);");
+    bool correctElCols = false;
+    for (const auto& col : elColumns) {
+        if (col["name"].toString() == "el_name") correctElCols = true;
+    }
+    if (!correctElCols) {
+        execute("DROP TABLE IF EXISTS EDUCATION_LEVEL;");
+        execute("CREATE TABLE EDUCATION_LEVEL (el_id INTEGER PRIMARY KEY, el_name TEXT UNIQUE NOT NULL);");
+    }
 
-    execute("CREATE TABLE IF NOT EXISTS ATTEST_FORM ("
-            "af_id INTEGER PRIMARY KEY AUTOINCREMENT, "
-            "af_name TEXT UNIQUE NOT NULL);");
-
-    execute("CREATE TABLE IF NOT EXISTS WORK_KIND ("
-            "work_kind_id INTEGER PRIMARY KEY, "
-            "work_kind_name TEXT UNIQUE NOT NULL);");
-
-    execute("CREATE TABLE IF NOT EXISTS ATTEST_FORM_ITEM ("
-            "afi_id INTEGER PRIMARY KEY AUTOINCREMENT, "
-            "af_id INTEGER NOT NULL, "
-            "work_kind_id INTEGER NOT NULL, "
-            "FOREIGN KEY(af_id) REFERENCES ATTEST_FORM(af_id), "
-            "FOREIGN KEY(work_kind_id) REFERENCES WORK_KIND(work_kind_id), "
-            "UNIQUE(af_id, work_kind_id));");
-
-    execute("CREATE TABLE IF NOT EXISTS DISCIPLINE ("
-            "discipline_id INTEGER PRIMARY KEY AUTOINCREMENT, "
-            "discipline_name TEXT NOT NULL, "
-            "attest_form INTEGER, "
-            "learning_plan INTEGER, "
-            "hours INTEGER, "
-            "course INTEGER, "
-            "semester INTEGER, "
-            "FOREIGN KEY(attest_form) REFERENCES ATTEST_FORM(af_id), "
-            "FOREIGN KEY(learning_plan) REFERENCES LEARNING_PLAN(lp_id), "
-            "FOREIGN KEY(hours) REFERENCES HOURS(hours_id));");
-
-    execute("CREATE TABLE IF NOT EXISTS \"GROUP\" ("
-            "group_id INTEGER PRIMARY KEY AUTOINCREMENT, "
-            "name TEXT NOT NULL, "
-            "learning_plan_id INTEGER, "
-            "FOREIGN KEY(learning_plan_id) REFERENCES LEARNING_PLAN(lp_id));");
-
-    execute("CREATE TABLE IF NOT EXISTS POSTS ("
-            "post_id INTEGER PRIMARY KEY AUTOINCREMENT, "
-            "post_name TEXT UNIQUE NOT NULL, "
-            "min_rate INTEGER, "
-            "max_rate INTEGER);");
-
-    execute("CREATE TABLE IF NOT EXISTS CONDITIONS ("
-            "conditions_id INTEGER PRIMARY KEY AUTOINCREMENT, "
-            "condition_name TEXT UNIQUE NOT NULL);");
-
-    execute("CREATE TABLE IF NOT EXISTS POWERS ("
-            "power_id INTEGER PRIMARY KEY AUTOINCREMENT, "
-            "power_name TEXT UNIQUE NOT NULL);");
-
-    execute("CREATE TABLE IF NOT EXISTS TITLES ("
-            "title_id INTEGER PRIMARY KEY AUTOINCREMENT, "
-            "title_name TEXT UNIQUE NOT NULL);");
-
-    execute("CREATE TABLE IF NOT EXISTS FINANCING_SOURCES ("
-            "financing_id INTEGER PRIMARY KEY AUTOINCREMENT, "
-            "financing_name TEXT UNIQUE NOT NULL, "
-            "short_name TEXT);");
-
-    execute("CREATE TABLE IF NOT EXISTS LECTURER ("
-            "lecturer_id INTEGER PRIMARY KEY AUTOINCREMENT, "
-            "user_id INTEGER NOT NULL, "
-            "power_id INTEGER, "
-            "post_id INTEGER, "
-            "title_id INTEGER, "
-            "stavka REAL, "
-            "conditions_id INTEGER, "
-            "department_id INTEGER, "
-            "employment_date TEXT, "
-            "unemployment_date TEXT, "
-            "financing_id INTEGER, "
-            "FOREIGN KEY(user_id) REFERENCES USER(user_id), "
-            "FOREIGN KEY(power_id) REFERENCES POWERS(power_id), "
-            "FOREIGN KEY(post_id) REFERENCES POSTS(post_id), "
-            "FOREIGN KEY(title_id) REFERENCES TITLES(title_id), "
-            "FOREIGN KEY(conditions_id) REFERENCES CONDITIONS(conditions_id), "
-            "FOREIGN KEY(department_id) REFERENCES DEPARTMENT(department_id), "
-            "FOREIGN KEY(financing_id) REFERENCES FINANCING_SOURCES(financing_id));");
-
-    execute("CREATE TABLE IF NOT EXISTS LOAD ("
-            "lecturer_id INTEGER, "
-            "group_id INTEGER, "
-            "discipline_id INTEGER, "
-            "hours_id INTEGER, "
-            "PRIMARY KEY (discipline_id, group_id), "
-            "FOREIGN KEY(lecturer_id) REFERENCES LECTURER(lecturer_id), "
-            "FOREIGN KEY(group_id) REFERENCES \"GROUP\"(group_id), "
-            "FOREIGN KEY(discipline_id) REFERENCES DISCIPLINE(discipline_id), "
-            "FOREIGN KEY(hours_id) REFERENCES HOURS(hours_id));");
-
-    // Добавим дефолтные роли если их нет
     auto rolesCount = execute("SELECT count(*) as count FROM ROLE;");
     if (!rolesCount.isEmpty() && rolesCount[0]["count"].toInt() == 0) {
         execute("INSERT INTO ROLE (name, role_name) VALUES ('Администратор', 'Администратор'), ('Пользователь', 'Пользователь');");
+    }
+
+    auto lfCount = execute("SELECT count(*) as count FROM LEARNING_FORM;");
+    if (!lfCount.isEmpty() && lfCount[0]["count"].toInt() == 0) {
+        execute("INSERT INTO LEARNING_FORM (lf_name) VALUES ('Очная'), ('Заочная'), ('Очно-заочная');");
     }
 }
 

@@ -24,9 +24,11 @@ LearningPlanDictionary::LearningPlanDictionary(QString windowName) : BaseDiction
 
 void LearningPlanDictionary::get()
 {
-    auto data = conn->execute("SELECT lp.lp_id, lp.lp_year, lp.learning_form, s.name, lp.last_update, lp.filename "
+    auto data = conn->execute("SELECT lp.lp_id, lp.lp_year, lf.lf_name as learning_form, el.el_name as education_level, s.name, lp.last_update, lp.filename "
                              "FROM LEARNING_PLAN lp "
                              "JOIN SPECIALISATION s ON lp.specialisation = s.specialisation_id "
+                             "LEFT JOIN LEARNING_FORM lf ON lp.learning_form = lf.lf_id "
+                             "LEFT JOIN EDUCATION_LEVEL el ON lp.education_level = el.el_id "
                              "ORDER BY lp.lp_id DESC;");
 
     if (data.isEmpty())
@@ -35,14 +37,15 @@ void LearningPlanDictionary::get()
     }
 
     model.removeRows(0, model.rowCount());
-    model.setColumnCount(6);
-    model.setHorizontalHeaderLabels({"ID", "Год", "Форма обучения", "Специализация", "Дата загрузки", "Файл"});
+    model.setColumnCount(7);
+    model.setHorizontalHeaderLabels({"ID", "Год", "Форма обучения", "Уровень образования", "Специализация", "Дата загрузки", "Файл"});
 
     for (const QVariantMap &row : std::as_const(data)) {
         QList<QStandardItem*> items;
         items << new QStandardItem(row["lp_id"].toString());
         items << new QStandardItem(row["lp_year"].toString());
         items << new QStandardItem(row["learning_form"].toString());
+        items << new QStandardItem(row["education_level"].toString());
         items << new QStandardItem(row["name"].toString());
         items << new QStandardItem(row["last_update"].toString());
         items << new QStandardItem(row["filename"].toString());
@@ -60,13 +63,13 @@ void LearningPlanDictionary::prepareTable()
     // Включаем интерактивный режим для всех колонок
     table->horizontalHeader()->setSectionResizeMode(QHeaderView::Interactive);
     
-    // Устанавливаем разумные начальные размеры
-    table->setColumnWidth(0, 50);  // ID
-    table->setColumnWidth(1, 60);  // Год
-    table->setColumnWidth(2, 120); // Форма
-    table->setColumnWidth(3, 300); // Специализация
-    table->setColumnWidth(4, 150); // Дата
-    table->setColumnWidth(5, 200); // Файл
+    table->setColumnWidth(0, 50);
+    table->setColumnWidth(1, 60);
+    table->setColumnWidth(2, 120);
+    table->setColumnWidth(3, 150);
+    table->setColumnWidth(4, 250);
+    table->setColumnWidth(5, 150);
+    table->setColumnWidth(6, 200);
     
     table->horizontalHeader()->setStretchLastSection(true);
 }
