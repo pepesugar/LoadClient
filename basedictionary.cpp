@@ -2,6 +2,8 @@
 #include "mainwindow.h"
 #include <QPushButton>
 #include <QMessageBox>
+#include <QFileDialog>
+#include <QTextStream>
 
 BaseDictionary::BaseDictionary(QString windowName)
 {
@@ -22,6 +24,7 @@ BaseDictionary::BaseDictionary(QString windowName)
     sideLayout->addWidget(filterInput);
 
     auto* addButton = new QPushButton("Добавить запись", sidePanelButtons);
+    auto* exportButton = new QPushButton("Экспорт в CSV", sidePanelButtons); // Новая кнопка
     editSideButton = new QPushButton("Редактировать", sidePanelButtons);
     deleteSideButton = new QPushButton("Удалить", sidePanelButtons);
 
@@ -31,14 +34,13 @@ BaseDictionary::BaseDictionary(QString windowName)
     connect(addButton, &QPushButton::clicked, this, &BaseDictionary::addData);
     connect(editSideButton, &QPushButton::clicked, this, &BaseDictionary::editData);
     connect(deleteSideButton, &QPushButton::clicked, this, &BaseDictionary::removeData);
-
-    connect(filterInput, &QLineEdit::textChanged, this, [this](const QString& text) {
-        proxyModel->setFilterFixedString(text);
-    });
+    connect(exportButton, &QPushButton::clicked, this, &BaseDictionary::exportToCSV); // Коннект экспорта
 
     sideLayout->addWidget(addButton);
+    sideLayout->addWidget(exportButton); // Добавление кнопки в layout
     sideLayout->addWidget(editSideButton);
     sideLayout->addWidget(deleteSideButton);
+
 
     container->setLayout(mainLayout);
     setWidget(container);
@@ -124,9 +126,41 @@ void BaseDictionary::showContextMenu(const QPoint &pos)
     QMenu menu(this);
     auto *editAction = menu.addAction("Редактировать");
     auto *deleteAction = menu.addAction("Удалить");
+    auto *exportAction = menu.addAction("Экспорт в CSV");
 
     connect(editAction, &QAction::triggered, this, &BaseDictionary::editData);
     connect(deleteAction, &QAction::triggered, this, &BaseDictionary::removeData);
+    connect(exportAction, &QAction::triggered, this, &BaseDictionary::exportToCSV);
 
     menu.exec(table->viewport()->mapToGlobal(pos));
+}
+
+void BaseDictionary::exportToCSV() {
+    QString fileName = QFileDialog::getSaveFileName(this, "Экспорт в CSV", "", "CSV Files (*.csv)");
+    if (fileName.isEmpty()) return;
+
+    QFile file(fileName);
+    if (!file.open(QIODevice::WriteOnly | QIODevice::Text)) return;
+
+    QTextStream out(&file);
+    // out.setCodec("UTF-8"); // Убрано, так как QTextStream по умолчанию использует UTF-8 в современных Qt
+
+    // Заголовки
+    int colCount = proxyModel->columnCount();
+    for (int col = 0; col < colCount; ++col) {
+        out << proxyModel->headerData(col, Qt::Horizontal).toString() << (col == colCount - 1 ? "" : ";");
+    }
+    out << "\n";
+
+    // Данные
+    for (int row = 0; row < proxyModel->rowCount(); ++row) {
+        for (int col = 0; col < colCount; ++col) {
+            QString data = proxyModel->data(proxyModel->index(row, col)).toString();
+            // Экранируем кавычки
+            data.replace("\"", "\"\"");
+            out << "\"" << data << "\"" << (col == colCount - 1 ? "" : ";");
+        }
+        out << "\n";
+    }
+    file.close();
 }

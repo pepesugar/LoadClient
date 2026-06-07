@@ -61,12 +61,16 @@ void PlxParser::parseXml(const QString &filePath)
                 
                 if (!dCodeVal.isEmpty() && !dNameVal.isEmpty()) {
                     int code = qAbs(dCodeVal.toInt());
+                    QString deptCode = attrs.value("КодКафедры").toString();
+                    int dId = deptCode.isEmpty() ? 9999 : qAbs(deptCode.toInt());
+                    
                     if (code != 0) {
                         disciplinesMap[code] = dNameVal;
                         qDebug() << "[PlxParser] Mapped discipline:" << code << "->" << dNameVal;
                         if (!structuredDisciplines.contains(code)) {
                             DisciplineData disc;
                             disc.code = code;
+                            disc.departmentId = dId;
                             disc.name = dNameVal;
                             structuredDisciplines[code] = disc;
                         }
@@ -162,6 +166,7 @@ void PlxParser::processPlanEntries()
         if (!structuredDisciplines.contains(dCode)) {
             DisciplineData disc;
             disc.code = dCode;
+            disc.departmentId = 9999;
             disc.name = disciplinesMap.value(dCode, "Дисциплина " + QString::number(dCode));
             structuredDisciplines[dCode] = disc;
         }
@@ -236,6 +241,10 @@ bool PlxParser::saveToDatabase()
 
     for (auto it = structuredDisciplines.begin(); it != structuredDisciplines.end(); ++it) {
         auto &disc = it.value();
+        qDebug() << "[PlxParser DEBUG] Processing discipline:" << disc.name 
+                 << "| Code:" << disc.code 
+                 << "| DeptID:" << disc.departmentId;
+
         for (auto &sem : disc.semesters) {
             QStringList atts;
             // Сортируем аттестации по коду, чтобы они шли в логичном порядке (Экзамен, потом остальное)
@@ -287,8 +296,19 @@ bool PlxParser::saveToDatabase()
 
             int hId = conn->getOrCreateHours(lec, pr, lab, tests, consult, ex_hours, total);
 
-            conn->executeSafe("INSERT INTO DISCIPLINE (discipline_name, attest_form, learning_plan, hours, course, semester) VALUES (?,?,?,?,?,?);",
-                              {disc.name, afId, lpId, hId, sem.course, sem.semester});
+            qDebug() << "[PlxParser] Inserting discipline:" << disc.name 
+                     << "deptId:" << disc.departmentId
+                     << "afId:" << afId
+                     << "lpId:" << lpId
+                     << "hId:" << hId;
+
+            if (disc.departmentId == 0) {
+                qDebug() << "[PlxParser] WARNING: departmentId is 0, forcing to 9999";
+                disc.departmentId = 9999;
+            }
+
+            conn->executeSafe("INSERT INTO DISCIPLINE (discipline_name, attest_form, learning_plan, hours, course, semester, department_id) VALUES (?,?,?,?,?,?,?);",
+                              {disc.name, afId, lpId, hId, sem.course, sem.semester, disc.departmentId});
         }
     }
     conn->execute("COMMIT;");

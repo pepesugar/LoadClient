@@ -7,7 +7,7 @@ DisciplineDictionary::DisciplineDictionary(QString name) : BaseDictionary(name)
     table = new QTableView(container);
     mainLayout->addWidget(table);
     
-    model.setHorizontalHeaderLabels({"ID", "Название", "План", "Форма атт.", "Семестр", "Курс", "Всего", "Лекции", "Прак.", "Лаб.", "Зачеты", "Конс.", "Экз."});
+    model.setHorizontalHeaderLabels({"ID", "Название", "Кафедра", "План", "Форма атт.", "Семестр", "Курс", "Всего", "Лекции", "Прак.", "Лаб.", "Зачеты", "Конс.", "Экз."});
     
     prepareTable();
     get();
@@ -24,10 +24,11 @@ void DisciplineDictionary::prepareTable()
     // Устанавливаем разумные начальные размеры
     table->setColumnWidth(0, 50);  // ID
     table->setColumnWidth(1, 350); // Название дисциплины
-    table->setColumnWidth(2, 250); // План (с датой)
+    table->setColumnWidth(2, 150); // Кафедра
+    table->setColumnWidth(3, 250); // План (с датой)
     
-    // Для колонок с часами (начиная с 6-й) ставим небольшую ширину
-    for(int i = 4; i < model.columnCount(); ++i) {
+    // Для колонок с часами (начиная с 7-й) ставим небольшую ширину
+    for(int i = 5; i < model.columnCount(); ++i) {
         table->setColumnWidth(i, 70);
     }
     
@@ -39,11 +40,12 @@ void DisciplineDictionary::get()
 {
     model.removeRows(0, model.rowCount());
     auto data = conn->execute(
-        "SELECT d.discipline_id, d.discipline_name, "
+        "SELECT d.discipline_id, d.discipline_name, dep.name as dept_name, "
         "lp.lp_year || ' (' || s.name || ') [' || COALESCE(lp.last_update, 'нет даты') || ']' as plan_info, "
         "af.af_name, d.semester, d.course, "
         "h.total, h.lectures, h.seminars, h.labs, h.tests, h.consult, h.exam "
         "FROM DISCIPLINE d "
+        "LEFT JOIN DEPARTMENT dep ON d.department_id = dep.department_id "
         "LEFT JOIN LEARNING_PLAN lp ON d.learning_plan = lp.lp_id "
         "LEFT JOIN SPECIALISATION s ON lp.specialisation = s.specialisation_id "
         "LEFT JOIN ATTEST_FORM af ON d.attest_form = af.af_id "
@@ -55,6 +57,7 @@ void DisciplineDictionary::get()
         QList<QStandardItem*> items;
         items << new QStandardItem(row["discipline_id"].toString());
         items << new QStandardItem(row["discipline_name"].toString());
+        items << new QStandardItem(row["dept_name"].toString());
         items << new QStandardItem(row["plan_info"].toString());
         items << new QStandardItem(row["af_name"].toString());
         items << new QStandardItem(row["semester"].toString());

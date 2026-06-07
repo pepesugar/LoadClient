@@ -18,8 +18,11 @@ struct SemesterData {
 
 struct DisciplineData {
     int code;
+    int departmentId;
     QString name;
     QMap<int, SemesterData> semesters;
+
+    DisciplineData() : code(0), departmentId(9999) {}
 };
 
 struct RawPlanEntry {
