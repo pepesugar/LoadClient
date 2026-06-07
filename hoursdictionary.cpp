@@ -18,7 +18,7 @@ void HoursDictionary::get()
         qDebug() << "Записи часов не найдены\n";
     }
 
-    model.clear();
+    model.removeRows(0, model.rowCount());
     model.setColumnCount(7);
     model.setHorizontalHeaderLabels({"ID", "Лекции", "Семинары", "Лабораторные", "Зачеты", "Консультации", "Экзамены"});
 

@@ -31,7 +31,7 @@ void LecturerDictionary::get()
         qDebug() << "Преподаватели не найдены\n";
     }
 
-    model.clear();
+    model.removeRows(0, model.rowCount());
     model.setColumnCount(11);
     model.setHorizontalHeaderLabels({
         "ID", "Пользователь", "Степень", "Должность", "Звание", 

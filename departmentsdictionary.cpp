@@ -18,7 +18,7 @@ void DepartmentsDictionary::get()
         qDebug() << "Кафедры не найдены\n";
     }
 
-    model.clear();
+    model.removeRows(0, model.rowCount());
     model.setColumnCount(3);
     model.setHorizontalHeaderLabels({"ID", "Институт", "Название кафедры"});
 

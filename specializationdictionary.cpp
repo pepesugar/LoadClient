@@ -18,7 +18,7 @@ void SpecializationDictionary::get()
         qDebug() << "Направления подготовки не найдены\n";
     }
 
-    model.clear();
+    model.removeRows(0, model.rowCount());
     model.setColumnCount(6);
     model.setHorizontalHeaderLabels({"ID", "Код", "Название", "Уровень", "Номер стандарта", "Год стандарта"});
 

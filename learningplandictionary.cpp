@@ -34,7 +34,7 @@ void LearningPlanDictionary::get()
         qDebug() << "Учебные планы не найдены\n";
     }
 
-    model.clear();
+    model.removeRows(0, model.rowCount());
     model.setColumnCount(6);
     model.setHorizontalHeaderLabels({"ID", "Год", "Форма обучения", "Специализация", "Дата загрузки", "Файл"});
 
