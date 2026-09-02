@@ -113,6 +113,31 @@ void SQLiteConnector::createSchema()
             "FOREIGN KEY(learning_form) REFERENCES LEARNING_FORM(lf_id), "
             "FOREIGN KEY(education_level) REFERENCES EDUCATION_LEVEL(el_id));");
 
+    execute("CREATE TABLE IF NOT EXISTS HOURS ("
+            "hours_id INTEGER PRIMARY KEY AUTOINCREMENT, "
+            "lectures REAL DEFAULT 0, "
+            "seminars REAL DEFAULT 0, "
+            "labs REAL DEFAULT 0, "
+            "tests REAL DEFAULT 0, "
+            "consult REAL DEFAULT 0, "
+            "exam REAL DEFAULT 0, "
+            "total REAL DEFAULT 0, "
+            "review REAL DEFAULT 0, "
+            "self_study REAL DEFAULT 0);");
+
+    execute("DROP INDEX IF EXISTS idx_unique_hours;");
+
+    auto hoursCols = execute("PRAGMA table_info(HOURS);");
+    bool hasTotal = false, hasReview = false, hasSelfStudy = false;
+    for (const auto& col : hoursCols) {
+        if (col["name"].toString() == "total") hasTotal = true;
+        if (col["name"].toString() == "review") hasReview = true;
+        if (col["name"].toString() == "self_study") hasSelfStudy = true;
+    }
+    if (!hasTotal) execute("ALTER TABLE HOURS ADD COLUMN total REAL DEFAULT 0;");
+    if (!hasReview) execute("ALTER TABLE HOURS ADD COLUMN review REAL DEFAULT 0;");
+    if (!hasSelfStudy) execute("ALTER TABLE HOURS ADD COLUMN self_study REAL DEFAULT 0;");
+
     auto lpColumns = execute("PRAGMA table_info(LEARNING_PLAN);");
     bool hasLastUpdate = false;
     bool hasFilename = false;
@@ -299,15 +324,15 @@ int SQLiteConnector::getOrCreateHours(double lectures, double seminars, double l
 {
     qDebug() << "[SQLiteConnector] getOrCreateHours:" << lectures << seminars << labs << tests << consult << exam << "Total:" << total << "Review:" << review << "SelfStudy:" << self_study;
     QString selectQuery = "SELECT hours_id FROM HOURS WHERE "
-                          "ABS(lectures - ?) < 0.001 AND "
-                          "ABS(seminars - ?) < 0.001 AND "
-                          "ABS(labs - ?) < 0.001 AND "
-                          "ABS(tests - ?) < 0.001 AND "
-                          "ABS(consult - ?) < 0.001 AND "
-                          "ABS(exam - ?) < 0.001 AND "
-                          "ABS(total - ?) < 0.001 AND "
-                          "ABS(review - ?) < 0.001 AND "
-                          "ABS(self_study - ?) < 0.001;";
+                          "lectures = ? AND "
+                          "seminars = ? AND "
+                          "labs = ? AND "
+                          "tests = ? AND "
+                          "consult = ? AND "
+                          "exam = ? AND "
+                          "total = ? AND "
+                          "review = ? AND "
+                          "self_study = ?;";
     
     QList<QVariant> args = {lectures, seminars, labs, tests, consult, exam, total, review, self_study};
     auto results = execute(selectQuery, args);

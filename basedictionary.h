@@ -38,8 +38,16 @@ protected:
 
             QModelIndex idx = sourceModel()->index(sourceRow, col, sourceParent);
             QString data = sourceModel()->data(idx).toString();
-            if (!data.contains(filterText, Qt::CaseInsensitive)) {
-                return false;
+
+            QRegularExpression rx(filterText, QRegularExpression::CaseInsensitiveOption);
+            if (rx.isValid()) {
+                if (!data.contains(rx)) {
+                    return false;
+                }
+            } else {
+                if (!data.contains(filterText, Qt::CaseInsensitive)) {
+                    return false;
+                }
             }
         }
         return true;

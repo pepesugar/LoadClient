@@ -73,9 +73,13 @@ void PlxParser::parseXml(const QString &filePath)
                     QString deptCode = attrs.value("КодКафедры").toString();
                     int dId = deptCode.isEmpty() ? 9999 : qAbs(deptCode.toInt());
                     
+                    if (dId == 9999) {
+                        qDebug() << "[PlxParser] WARNING: Discipline" << dNameVal << "has no department code assigned (mapped to 9999).";
+                    }
+                    
                     if (code != 0) {
                         disciplinesMap[code] = dNameVal;
-                        qDebug() << "[PlxParser] Mapped discipline:" << code << "->" << dNameVal;
+                        std::cout << "[PlxParser] Mapped discipline: " << code << " -> " << dNameVal.toStdString() << " DeptCode: " << (deptCode.isEmpty() ? "EMPTY" : deptCode.toStdString()) << std::endl;
                         if (!structuredDisciplines.contains(code)) {
                             DisciplineData disc;
                             disc.code = code;
@@ -136,7 +140,7 @@ void PlxParser::parseXml(const QString &filePath)
             }
             
             // 4. Метаданные (Титул/План/ООП)
-            if (name == "Титул" || name == "План" || name == "Документ" || name == "УчебныйПлан" || name == "ООП") {
+            if (name == "Титул" || name == "План" || name == "Документ" || name == "УчебныйПлан" || name == "ООП" || name == "Планы" || name == "Факультеты" ) {
                 if (planInfo.value("lp_year").toString().isEmpty()) {
                     QString year = attrs.value("ГодНачалаПодготовки").toString();
                     if (year.isEmpty()) year = attrs.value("Год").toString();
@@ -169,6 +173,18 @@ void PlxParser::parseXml(const QString &filePath)
                     QString elCodeDoc = attrs.value("КодУровняОбразования").toString();
                     if (!elCodeDoc.isEmpty()) {
                         planInfo["selected_el_id_doc"] = elCodeDoc.toInt();
+                    }
+                }
+
+                if (name == "Факультеты")
+                {
+                    QString type = attrs.value("Тип").toString();
+                    QString institute = attrs.value("Факультет").toString();
+                    type += institute;
+
+                    if (!type.isEmpty())
+                    {
+                        planInfo["type_institute"] = type;
                     }
                 }
             }
@@ -431,6 +447,16 @@ bool PlxParser::saveToDatabase()
             if (disc.departmentId == 0) {
                 qDebug() << "[PlxParser] WARNING: departmentId is 0, forcing to 9999";
                 disc.departmentId = 9999;
+            }
+
+            // Проверка и создание кафедры, если она отсутствует
+            if (disc.departmentId != 0 && disc.departmentId != 9999) {
+                auto dRes = conn->execute("SELECT department_id FROM DEPARTMENT WHERE department_id=?;", {disc.departmentId});
+                if (dRes.isEmpty()) {
+                    QString deptName = "Кафедра №" + QString::number(disc.departmentId);
+                    conn->executeSafe("INSERT INTO DEPARTMENT (department_id, name) VALUES (?, ?);", {disc.departmentId, deptName});
+                    std::cout << "[PlxParser] Auto-created department: " << disc.departmentId << std::endl;
+                }
             }
 
             conn->executeSafe("INSERT INTO DISCIPLINE (discipline_name, attest_form, learning_plan, hours, course, semester, department_id) VALUES (?,?,?,?,?,?,?);",

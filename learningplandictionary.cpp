@@ -80,10 +80,6 @@ void LearningPlanDictionary::addData()
     dialog.setWindowTitle("Импорт учебного плана");
     auto *layout = new QFormLayout(&dialog);
 
-    auto *yearInput = new QSpinBox(&dialog);
-    yearInput->setMaximum(100000);
-    yearInput->setValue(QDate::currentDate().year());
-    layout->addRow("Год:", yearInput);
 
     auto *fileRow = new QWidget(&dialog);
     auto *fileLayout = new QHBoxLayout(fileRow);
@@ -112,14 +108,12 @@ void LearningPlanDictionary::addData()
 
     if (dialog.exec() == QDialog::Accepted && !selectedPaths.isEmpty())
     {
-        QString year = QString::number(yearInput->value());
         int successCount = 0;
         int failCount = 0;
 
         for (const QString &path : selectedPaths) {
             PlxParser parser;
             if (parser.parse(path)) {
-                parser.setYear(year);
                 if (parser.saveToDatabase()) {
                     successCount++;
                 } else {
