@@ -7,7 +7,7 @@
 #include <QVariantMap>
 #include <QMap>
 #include <QStringList>
-#include "../sqliteconnector.h"
+#include "../src/db_connector/sqliteconnector.h"
 
 struct SemesterData {
     int course;

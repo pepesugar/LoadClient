@@ -1,52 +1,104 @@
 cmake_minimum_required(VERSION 3.16)
-
 project(nir6client_att2 LANGUAGES CXX)
-
-set(CMAKE_AUTOUIC ON)
-set(CMAKE_AUTOMOC ON)
-set(CMAKE_AUTORCC ON)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
-find_package(QT NAMES Qt6 Qt5 REQUIRED COMPONENTS Core Widgets)
-find_package(Qt6 REQUIRED COMPONENTS Core Widgets)
+set(CMAKE_AUTOMOC ON)
+set(CMAKE_AUTOUIC ON)
+set(CMAKE_AUTORCC ON)
 
-add_executable(nir6client_att2
-  main.cpp
+find_package(Qt6 COMPONENTS Core Gui Widgets Sql REQUIRED)
 
-  postloaddictionary.h postloaddictionary.cpp
-  sqliteconnector.h sqliteconnector.cpp
-  workconditionsdictionary.h workconditionsdictionary.cpp
-  departmentsdictionary.h departmentsdictionary.cpp
-  basedictionary.h basedictionary.cpp
-  groupdictionary.h groupdictionary.cpp
-  powerdictionary.h powerdictionary.cpp
-  financingsourcesdictionary.h financingsourcesdictionary.cpp
-  learningplandictionary.h learningplandictionary.cpp
-  specializationdictionary.h specializationdictionary.cpp
-  lecturerdictionary.h lecturerdictionary.cpp
-  titledictionary.h titledictionary.cpp
-  userdictionary.h userdictionary.cpp
-  disciplinedictionary.h disciplinedictionary.cpp
-  hoursdictionary.h hoursdictionary.cpp
-  loaddistributor.h loaddistributor.cpp
-  loaddistributormodel.h loaddistributormodel.cpp
-  teacherdelegate.h teacherdelegate.cpp
-  plx-parser/plxparser.h plx-parser/plxparser.cpp
-  mainwindow.cpp
-  mainwindow.h
-  universalentityform.h universalentityform.cpp
-  newloadform.h newloadform.cpp
+# 1. Отдельный модуль парсера
+add_subdirectory(plx-parser)
+
+# 2. Модуль работы с БД
+add_library(db_module STATIC
+    src/db_connector/sqliteconnector.h
+    src/db_connector/sqliteconnector.cpp
 )
-target_link_libraries(nir6client_att2 PRIVATE Qt6::Core Qt6::Widgets sqlite3)
+target_link_libraries(db_module PUBLIC Qt6::Sql Qt6::Core)
+target_include_directories(db_module PUBLIC src/db_connector)
+
+# 3. Базовый модуль форм и справочников
+add_library(base_ui STATIC
+    src/base/basedictionary.h
+    src/base/basedictionary.cpp
+    src/base/universalentityform.h
+    src/base/universalentityform.cpp
+)
+target_link_libraries(base_ui PUBLIC Qt6::Widgets db_module)
+target_include_directories(base_ui PUBLIC 
+    src/base 
+    src/main_ui 
+    src/load_management 
+    src/dictionaries 
+    src/db_connector
+)
+
+# 4. Модуль конкретных справочников
+add_library(dictionaries STATIC
+    src/dictionaries/departmentsdictionary.h
+    src/dictionaries/departmentsdictionary.cpp
+    src/dictionaries/disciplinedictionary.h
+    src/dictionaries/disciplinedictionary.cpp
+    src/dictionaries/financingsourcesdictionary.h
+    src/dictionaries/financingsourcesdictionary.cpp
+    src/dictionaries/groupdictionary.h
+    src/dictionaries/groupdictionary.cpp
+    src/dictionaries/hoursdictionary.h
+    src/dictionaries/hoursdictionary.cpp
+    src/dictionaries/learningplandictionary.h
+    src/dictionaries/learningplandictionary.cpp
+    src/dictionaries/lecturerdictionary.h
+    src/dictionaries/lecturerdictionary.cpp
+    src/dictionaries/postloaddictionary.h
+    src/dictionaries/postloaddictionary.cpp
+    src/dictionaries/powerdictionary.h
+    src/dictionaries/powerdictionary.cpp
+    src/dictionaries/specializationdictionary.h
+    src/dictionaries/specializationdictionary.cpp
+    src/dictionaries/titledictionary.h
+    src/dictionaries/titledictionary.cpp
+    src/dictionaries/userdictionary.h
+    src/dictionaries/userdictionary.cpp
+    src/dictionaries/workconditionsdictionary.h
+    src/dictionaries/workconditionsdictionary.cpp
+)
+target_link_libraries(dictionaries PUBLIC base_ui)
+target_include_directories(dictionaries PUBLIC src/dictionaries .)
+
+# 5. Модуль распределения учебной нагрузки
+add_library(load_management STATIC
+    src/load_management/loaddistributor.h
+    src/load_management/loaddistributor.cpp
+    src/load_management/loaddistributormodel.h
+    src/load_management/loaddistributormodel.cpp
+    src/load_management/newloadform.h
+    src/load_management/newloadform.cpp
+    src/load_management/teacherdelegate.h
+    src/load_management/teacherdelegate.cpp
+)
+target_link_libraries(load_management PUBLIC Qt6::Widgets db_module base_ui)
+target_include_directories(load_management PUBLIC src/load_management)
+
+# 6. Финальный исполняемый файл
+add_executable(nir6client_att2
+    main.cpp
+    src/main_ui/mainwindow.h
+    src/main_ui/mainwindow.cpp
+)
+
+target_link_libraries(nir6client_att2 PRIVATE
+    Qt6::Widgets
+    dictionaries
+    load_management
+    plx_parser
+    sqlite3
+)
 
 include(GNUInstallDirs)
 install(TARGETS nir6client_att2
-    LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}
     RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
 )
-
-if (WIN32)
-  set_target_properties(${PROJECT_NAME} PROPERTIES LINK_FLAGS "-Wl,-subsystem,console")
-endif()

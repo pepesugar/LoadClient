@@ -1,5 +1,5 @@
 #include "plxparser.h"
-#include "../sqliteconnector.h"
+#include "../src/db_connector/sqliteconnector.h"
 #include <QFile>
 #include <QDebug>
 #include <QXmlStreamReader>
