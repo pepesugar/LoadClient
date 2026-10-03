@@ -1,5 +1,6 @@
 #include "powerdictionary.h"
 
+// Инициализируем окно справочника и загружаем его первоначальное состояние.
 PowerDictionary::PowerDictionary(QString windowName) : BaseDictionary(windowName)
 {
     table = new QTableView(this);
@@ -9,6 +10,7 @@ PowerDictionary::PowerDictionary(QString windowName) : BaseDictionary(windowName
     mainLayout->addWidget(table);
 }
 
+// Читаем строки справочника из SQLite и полностью обновляем модель таблицы.
 void PowerDictionary::get()
 {
     auto powers = conn->execute("SELECT power_id, power_name FROM POWERS;");
@@ -35,6 +37,7 @@ void PowerDictionary::get()
     }
 }
 
+// Показываем форму новой записи и добавляем введённые значения в SQLite.
 void PowerDictionary::addData()
 {
     QList<FieldInfo> fields = {
@@ -52,11 +55,13 @@ void PowerDictionary::addData()
 }
 
 
+// Удаляем запись по первичному ключу и сообщаем вызывающему коду результат.
 bool PowerDictionary::deleteRecord(const QVariant& id)
 {
     return conn->executeSafe("DELETE FROM POWERS WHERE power_id = ?;", {id});
 }
 
+// Получаем выбранную строку, редактируем её через форму и сохраняем изменения.
 void PowerDictionary::editData()
 {
     QModelIndex index = currentSourceIndex();

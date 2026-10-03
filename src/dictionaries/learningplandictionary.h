@@ -4,6 +4,7 @@
 #include "basedictionary.h"
 #include "universalentityform.h"
 
+// Справочник учебных планов с поддержкой импорта файлов PLX.
 class LearningPlanDictionary : public BaseDictionary
 {
     Q_OBJECT

@@ -4,6 +4,7 @@
 #include "basedictionary.h"
 #include "universalentityform.h"
 
+// Справочник преподавателей и их связей с физическими лицами.
 class LecturerDictionary : public BaseDictionary
 {
     Q_OBJECT

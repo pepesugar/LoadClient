@@ -16,6 +16,7 @@
 
 #include "sqliteconnector.h"
 
+// Прокси-модель справочников: применяет независимые фильтры столбцов и числовую сортировку.
 class DictionaryFilterProxy : public QSortFilterProxyModel
 {
     Q_OBJECT
@@ -72,6 +73,7 @@ private:
     QMap<int, QString> m_columnFilters;
 };
 
+// Общая основа окон-справочников: таблица, фильтры, CRUD-действия, контекстное меню и экспорт.
 class BaseDictionary : public QMdiSubWindow
 {
     Q_OBJECT

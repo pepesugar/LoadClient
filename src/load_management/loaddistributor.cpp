@@ -6,6 +6,7 @@
 #include <QDialog>
 #include <QMessageBox>
 
+// Создаём окно распределения нагрузки и подготавливаем его модель и таблицу.
 LoadDistributor::LoadDistributor(QString windowName, QWidget *parent) : QMdiSubWindow(parent)
 {
     conn = SQLiteConnector::instance();

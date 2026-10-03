@@ -1,6 +1,7 @@
 #include "groupdictionary.h"
 #include "universalentityform.h"
 
+// Инициализируем окно справочника и загружаем его первоначальное состояние.
 GroupDictionary::GroupDictionary(QString windowName) : BaseDictionary(windowName)
 {
     table = new QTableView(this);
@@ -10,6 +11,7 @@ GroupDictionary::GroupDictionary(QString windowName) : BaseDictionary(windowName
     mainLayout->addWidget(table);
 }
 
+// Читаем строки справочника из SQLite и полностью обновляем модель таблицы.
 void GroupDictionary::get()
 {
     // Сначала получаем данные студентов по курсам, чтобы не делать JOIN в основном цикле
@@ -47,6 +49,7 @@ void GroupDictionary::get()
     }
 }
 
+// Показываем форму новой записи и добавляем введённые значения в SQLite.
 void GroupDictionary::addData()
 {
     // 1. Получаем список учебных планов для выпадающего списка
@@ -123,12 +126,14 @@ void GroupDictionary::addData()
 }
 
 
+// Удаляем запись по первичному ключу и сообщаем вызывающему коду результат.
 bool GroupDictionary::deleteRecord(const QVariant& id)
 {
     conn->executeSafe("DELETE FROM STUDENTS_BY_GROUP WHERE group_id = ?;", {id});
     return conn->executeSafe("DELETE FROM \"GROUP\" WHERE group_id = ?;", {id});
 }
 
+// Получаем выбранную строку, редактируем её через форму и сохраняем изменения.
 void GroupDictionary::editData()
 {
     QModelIndex index = currentSourceIndex();

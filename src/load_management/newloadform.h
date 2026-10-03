@@ -9,6 +9,7 @@
 #include <QLabel>
 #include "sqliteconnector.h"
 
+// Диалог создания новой записи нагрузки с выбором плана, дисциплины, групп и часов.
 class NewLoadForm : public QDialog {
     Q_OBJECT
 public:

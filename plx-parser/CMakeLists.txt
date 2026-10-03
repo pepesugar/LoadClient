@@ -9,7 +9,7 @@ set(CMAKE_AUTORCC ON)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
-find_package(Qt6 REQUIRED COMPONENTS Core)
+find_package(Qt6 REQUIRED COMPONENTS Core Sql)
 
 add_library(plx_parser STATIC
     plxparser.cpp
@@ -18,5 +18,5 @@ add_library(plx_parser STATIC
     ../src/db_connector/sqliteconnector.h
 )
 
-target_link_libraries(plx_parser PRIVATE Qt6::Core sqlite3)
+target_link_libraries(plx_parser PUBLIC Qt6::Core Qt6::Sql)
 target_include_directories(plx_parser PUBLIC . ../src/db_connector)

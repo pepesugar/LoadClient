@@ -13,6 +13,7 @@
 #include "basedictionary.h"
 #include "loaddistributor.h"
 
+// Главный оконный контейнер приложения: меню, MDI-вкладки и панель команд активного справочника.
 class MainWindow : public QMainWindow
 {
     Q_OBJECT

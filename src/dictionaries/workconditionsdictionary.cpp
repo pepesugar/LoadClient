@@ -1,5 +1,6 @@
 #include "workconditionsdictionary.h"
 
+// Инициализируем окно справочника и загружаем его первоначальное состояние.
 WorkConditionsDictionary::WorkConditionsDictionary(QString windowName) : BaseDictionary(windowName)
 {
     // QListView* list = new QListView();
@@ -12,6 +13,7 @@ WorkConditionsDictionary::WorkConditionsDictionary(QString windowName) : BaseDic
     mainLayout->addWidget(table);
 }
 
+// Читаем строки справочника из SQLite и полностью обновляем модель таблицы.
 void WorkConditionsDictionary::get()
 {
     auto conditions = conn->execute("SELECT conditions_id,condition_name FROM CONDITIONS;");
@@ -39,6 +41,7 @@ void WorkConditionsDictionary::get()
     }
 }
 
+// Показываем форму новой записи и добавляем введённые значения в SQLite.
 void WorkConditionsDictionary::addData()
 {
     QList<FieldInfo> fields = {
@@ -56,11 +59,13 @@ void WorkConditionsDictionary::addData()
 }
 
 
+// Удаляем запись по первичному ключу и сообщаем вызывающему коду результат.
 bool WorkConditionsDictionary::deleteRecord(const QVariant& id)
 {
     return conn->executeSafe("DELETE FROM CONDITIONS WHERE conditions_id = ?;", {id});
 }
 
+// Получаем выбранную строку, редактируем её через форму и сохраняем изменения.
 void WorkConditionsDictionary::editData()
 {
     QModelIndex index = currentSourceIndex();

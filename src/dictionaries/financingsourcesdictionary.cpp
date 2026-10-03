@@ -1,5 +1,6 @@
 #include "financingsourcesdictionary.h"
 
+// Инициализируем окно справочника и загружаем его первоначальное состояние.
 FinancingSourcesDictionary::FinancingSourcesDictionary(QString windowName) : BaseDictionary(windowName)
 {
     table = new QTableView(this);
@@ -9,6 +10,7 @@ FinancingSourcesDictionary::FinancingSourcesDictionary(QString windowName) : Bas
     mainLayout->addWidget(table);
 }
 
+// Читаем строки справочника из SQLite и полностью обновляем модель таблицы.
 void FinancingSourcesDictionary::get()
 {
     auto sources = conn->execute("SELECT financing_id, financing_name, short_name FROM FINANCING_SOURCES;");
@@ -37,6 +39,7 @@ void FinancingSourcesDictionary::get()
     }
 }
 
+// Показываем форму новой записи и добавляем введённые значения в SQLite.
 void FinancingSourcesDictionary::addData()
 {
     QList<FieldInfo> fields = {
@@ -55,11 +58,13 @@ void FinancingSourcesDictionary::addData()
 }
 
 
+// Удаляем запись по первичному ключу и сообщаем вызывающему коду результат.
 bool FinancingSourcesDictionary::deleteRecord(const QVariant& id)
 {
     return conn->executeSafe("DELETE FROM FINANCING_SOURCES WHERE financing_id = ?;", {id});
 }
 
+// Получаем выбранную строку, редактируем её через форму и сохраняем изменения.
 void FinancingSourcesDictionary::editData()
 {
     QModelIndex index = currentSourceIndex();

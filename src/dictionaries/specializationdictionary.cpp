@@ -1,5 +1,6 @@
 #include "specializationdictionary.h"
 
+// Инициализируем окно справочника и загружаем его первоначальное состояние.
 SpecializationDictionary::SpecializationDictionary(QString windowName) : BaseDictionary(windowName)
 {
     table = new QTableView(this);
@@ -9,6 +10,7 @@ SpecializationDictionary::SpecializationDictionary(QString windowName) : BaseDic
     mainLayout->addWidget(table);
 }
 
+// Читаем строки справочника из SQLite и полностью обновляем модель таблицы.
 void SpecializationDictionary::get()
 {
     auto data = conn->execute("SELECT specialisation_id, code, name, level, standard_number, standard_year FROM SPECIALISATION;");
@@ -43,6 +45,7 @@ void SpecializationDictionary::get()
     }
 }
 
+// Показываем форму новой записи и добавляем введённые значения в SQLite.
 void SpecializationDictionary::addData()
 {
     QList<FieldInfo> fields = {
@@ -64,11 +67,13 @@ void SpecializationDictionary::addData()
 }
 
 
+// Удаляем запись по первичному ключу и сообщаем вызывающему коду результат.
 bool SpecializationDictionary::deleteRecord(const QVariant& id)
 {
     return conn->executeSafe("DELETE FROM SPECIALISATION WHERE specialisation_id = ?;", {id});
 }
 
+// Получаем выбранную строку, редактируем её через форму и сохраняем изменения.
 void SpecializationDictionary::editData()
 {
     QModelIndex index = currentSourceIndex();

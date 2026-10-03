@@ -1,5 +1,6 @@
 #include "universalentityform.h"
 
+// Строим поля диалога по описаниям типов и подключаем стандартную кнопочную панель.
 UniversalEntityForm::UniversalEntityForm(const QList<FieldInfo> &fields, const QString &title, QWidget *parent) : QDialog(parent)
 {
     setWindowTitle(title);

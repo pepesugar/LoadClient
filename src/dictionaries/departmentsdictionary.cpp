@@ -1,5 +1,6 @@
 #include "departmentsdictionary.h"
 
+// Инициализируем окно справочника и загружаем его первоначальное состояние.
 DepartmentsDictionary::DepartmentsDictionary(QString windowName) : BaseDictionary(windowName)
 {
     table = new QTableView(this);
@@ -9,6 +10,7 @@ DepartmentsDictionary::DepartmentsDictionary(QString windowName) : BaseDictionar
     mainLayout->addWidget(table);
 }
 
+// Читаем строки справочника из SQLite и полностью обновляем модель таблицы.
 void DepartmentsDictionary::get()
 {
     auto departments = conn->execute("SELECT department_id,institute,name FROM DEPARTMENT;");
@@ -38,6 +40,7 @@ void DepartmentsDictionary::get()
     }
 }
 
+// Показываем форму новой записи и добавляем введённые значения в SQLite.
 void DepartmentsDictionary::addData()
 {
     QList<FieldInfo> fields = {
@@ -56,11 +59,13 @@ void DepartmentsDictionary::addData()
 }
 
 
+// Удаляем запись по первичному ключу и сообщаем вызывающему коду результат.
 bool DepartmentsDictionary::deleteRecord(const QVariant& id)
 {
     return conn->executeSafe("DELETE FROM DEPARTMENT WHERE department_id = ?;", {id});
 }
 
+// Получаем выбранную строку, редактируем её через форму и сохраняем изменения.
 void DepartmentsDictionary::editData()
 {
     QModelIndex index = currentSourceIndex();

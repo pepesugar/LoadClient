@@ -9,6 +9,7 @@
 #include <QStringList>
 #include "../src/db_connector/sqliteconnector.h"
 
+// Данные одного курса/семестра: формы аттестации и распределение часов по видам работ.
 struct SemesterData {
     int course;
     int semester;
@@ -16,6 +17,7 @@ struct SemesterData {
     QMap<QString, double> hoursBreakdown;
 };
 
+// Нормализованная дисциплина с кафедрой и набором семестров.
 struct DisciplineData {
     int code;
     int departmentId;
@@ -25,6 +27,7 @@ struct DisciplineData {
     DisciplineData() : code(0), departmentId(9999) {}
 };
 
+// Сырая строка PLX, ожидающая группировки по дисциплине и семестру.
 struct RawPlanEntry {
     int discCode, workKindCode, course, semester;
     double value;
@@ -86,6 +89,7 @@ namespace WorkKind {
     const int ReattestedHours = 1004;
 }
 
+// Импортёр PLX/XML: извлекает план, нормализует дисциплины и сохраняет результат в SQLite.
 class PlxParser
 {
 public:

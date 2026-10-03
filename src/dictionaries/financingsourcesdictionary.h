@@ -4,6 +4,7 @@
 #include "basedictionary.h"
 #include "universalentityform.h"
 
+// Справочник источников финансирования учебной деятельности.
 class FinancingSourcesDictionary : public BaseDictionary
 {
     Q_OBJECT

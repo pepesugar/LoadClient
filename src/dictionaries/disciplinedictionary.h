@@ -3,6 +3,7 @@
 
 #include "basedictionary.h"
 
+// Справочник дисциплин, связанных с учебными планами и часами.
 class DisciplineDictionary : public BaseDictionary
 {
     Q_OBJECT

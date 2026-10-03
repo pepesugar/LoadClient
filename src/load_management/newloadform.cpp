@@ -1,6 +1,7 @@
 #include "newloadform.h"
 #include <QMessageBox>
 
+// Создаём форму импорта нагрузки: план, дисциплина, группы и значения часов.
 NewLoadForm::NewLoadForm(QWidget *parent) : QDialog(parent) {
     setWindowTitle("Создание нагрузки");
     QVBoxLayout *mainLayout = new QVBoxLayout(this);

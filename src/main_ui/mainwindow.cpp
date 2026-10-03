@@ -16,12 +16,14 @@
 #include "lecturerdictionary.h"
 #include "titledictionary.h"
 #include <QEvent>
+#include <QCryptographicHash>
 
 MainWindow* MainWindow::m_instance = nullptr;
 
 // Связываем: (КТО, КАКОЙ СИГНАЛ, КОМУ ОТВЕТИТЬ, КАКИМ СЛОТОМ)
 // QObject::connect(btn, SIGNAL(clicked()), this, SLOT(onBtnClicked()));
 
+// Поэтапно собираем главное окно: меню, MDI-зону, обработчики вкладок и боковую панель.
 MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent)
 {
     m_instance = this;

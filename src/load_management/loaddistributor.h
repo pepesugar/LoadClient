@@ -10,6 +10,7 @@
 #include "loaddistributormodel.h"
 #include "sqliteconnector.h"
 
+// Окно просмотра и редактирования распределения учебной нагрузки по группам и преподавателям.
 class LoadDistributor : public QMdiSubWindow
 {
     Q_OBJECT

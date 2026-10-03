@@ -1,5 +1,6 @@
 #include "teacherdelegate.h"
 
+// Делегат использует стандартную инициализацию QStyledItemDelegate.
 TeacherDelegate::TeacherDelegate(QObject *parent)
     : QStyledItemDelegate(parent)
 {

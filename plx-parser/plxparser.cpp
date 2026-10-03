@@ -10,6 +10,7 @@
 
 #include <iostream>
 
+// Конструктор оставляет парсер готовым к заполнению данными очередного файла.
 PlxParser::PlxParser() {}
 
 bool PlxParser::parse(const QString &filePath)

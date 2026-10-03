@@ -19,6 +19,7 @@ struct FieldInfo {
     QVariant initialValue = QVariant(); 
 };
 
+// Универсальный диалог ввода полей, используемый для добавления и редактирования сущностей.
 class UniversalEntityForm : public QDialog
 {
     Q_OBJECT

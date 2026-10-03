@@ -1,6 +1,7 @@
 #include "titledictionary.h"
 #include <QDebug>
 
+// Инициализируем окно справочника и загружаем его первоначальное состояние.
 TitleDictionary::TitleDictionary(QString windowName) : BaseDictionary(windowName)
 {
     table = new QTableView(this);
@@ -10,6 +11,7 @@ TitleDictionary::TitleDictionary(QString windowName) : BaseDictionary(windowName
     mainLayout->addWidget(table);
 }
 
+// Читаем строки справочника из SQLite и полностью обновляем модель таблицы.
 void TitleDictionary::get()
 {
     auto titles = conn->execute("SELECT title_id, title_name FROM TITLES;");
@@ -36,6 +38,7 @@ void TitleDictionary::get()
     }
 }
 
+// Показываем форму новой записи и добавляем введённые значения в SQLite.
 void TitleDictionary::addData()
 {
     QList<FieldInfo> fields = {
@@ -53,11 +56,13 @@ void TitleDictionary::addData()
 }
 
 
+// Удаляем запись по первичному ключу и сообщаем вызывающему коду результат.
 bool TitleDictionary::deleteRecord(const QVariant& id)
 {
     return conn->executeSafe("DELETE FROM TITLES WHERE title_id = ?;", {id});
 }
 
+// Получаем выбранную строку, редактируем её через форму и сохраняем изменения.
 void TitleDictionary::editData()
 {
     QModelIndex index = currentSourceIndex();

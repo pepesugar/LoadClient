@@ -1,6 +1,7 @@
 #include "lecturerdictionary.h"
 #include <QDebug>
 
+// Инициализируем окно справочника и загружаем его первоначальное состояние.
 LecturerDictionary::LecturerDictionary(QString windowName) : BaseDictionary(windowName)
 {
     table = new QTableView(this);
@@ -10,6 +11,7 @@ LecturerDictionary::LecturerDictionary(QString windowName) : BaseDictionary(wind
     mainLayout->addWidget(table);
 }
 
+// Читаем строки справочника из SQLite и полностью обновляем модель таблицы.
 void LecturerDictionary::get()
 {
     auto lecturers = conn->execute(
@@ -57,6 +59,7 @@ void LecturerDictionary::get()
     }
 }
 
+// Показываем форму новой записи и добавляем введённые значения в SQLite.
 void LecturerDictionary::addData()
 {
     auto users = conn->execute("SELECT user_id, surname || ' ' || name || ' ' || third_name as full_name FROM USER;");
@@ -111,11 +114,13 @@ void LecturerDictionary::addData()
 }
 
 
+// Удаляем запись по первичному ключу и сообщаем вызывающему коду результат.
 bool LecturerDictionary::deleteRecord(const QVariant& id)
 {
     return conn->executeSafe("DELETE FROM LECTURER WHERE lecturer_id = ?;", {id});
 }
 
+// Получаем выбранную строку, редактируем её через форму и сохраняем изменения.
 void LecturerDictionary::editData()
 {
     QModelIndex index = currentSourceIndex();

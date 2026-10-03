@@ -4,6 +4,7 @@
 #include "basedictionary.h"
 #include "universalentityform.h"
 
+// Справочник кафедр: отображение и CRUD-операции над подразделениями.
 class DepartmentsDictionary : public BaseDictionary
 {
     Q_OBJECT

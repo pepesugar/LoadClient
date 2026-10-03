@@ -4,6 +4,7 @@
 #include "basedictionary.h"
 #include "universalentityform.h"
 
+// Справочник наборов часов по видам учебной работы.
 class HoursDictionary : public BaseDictionary
 {
     Q_OBJECT

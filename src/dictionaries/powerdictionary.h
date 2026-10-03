@@ -4,6 +4,7 @@
 #include "basedictionary.h"
 #include "universalentityform.h"
 
+// Справочник ученых степеней.
 class PowerDictionary : public BaseDictionary
 {
     Q_OBJECT

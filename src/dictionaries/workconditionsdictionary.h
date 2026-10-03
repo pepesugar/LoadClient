@@ -4,6 +4,7 @@
 #include "basedictionary.h"
 #include "universalentityform.h"
 
+// Справочник условий трудоустройства.
 class WorkConditionsDictionary : public BaseDictionary
 {
     Q_OBJECT

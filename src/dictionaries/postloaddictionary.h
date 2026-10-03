@@ -4,6 +4,7 @@
 #include "basedictionary.h"
 #include "universalentityform.h"
 
+// Справочник должностей, используемых при описании сотрудников.
 class PostLoadDictionary : public BaseDictionary
 {
     Q_OBJECT

@@ -3,6 +3,7 @@
 
 #include "basedictionary.h"
 
+// Справочник учебных групп, связанных с учебными планами.
 class GroupDictionary : public BaseDictionary
 {
     Q_OBJECT

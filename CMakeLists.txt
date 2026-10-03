@@ -95,7 +95,6 @@ target_link_libraries(nir6client_att2 PRIVATE
     dictionaries
     load_management
     plx_parser
-    sqlite3
 )
 
 include(GNUInstallDirs)

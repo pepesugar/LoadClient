@@ -4,6 +4,7 @@
 #include "basedictionary.h"
 #include "universalentityform.h"
 
+// Справочник направлений подготовки и специализаций.
 class SpecializationDictionary : public BaseDictionary
 {
     Q_OBJECT

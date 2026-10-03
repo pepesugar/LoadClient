@@ -2,6 +2,7 @@
 #include "plxparser.h"
 #include <iostream>
 
+// Консольная точка входа: принимает путь к PLX, запускает импорт и сообщает результат.
 int main(int argc, char *argv[])
 {
     QCoreApplication a(argc, argv);

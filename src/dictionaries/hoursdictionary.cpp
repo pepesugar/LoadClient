@@ -1,5 +1,6 @@
 #include "hoursdictionary.h"
 
+// Инициализируем окно справочника и загружаем его первоначальное состояние.
 HoursDictionary::HoursDictionary(QString windowName) : BaseDictionary(windowName)
 {
     table = new QTableView(this);
@@ -9,6 +10,7 @@ HoursDictionary::HoursDictionary(QString windowName) : BaseDictionary(windowName
     mainLayout->addWidget(table);
 }
 
+// Читаем строки справочника из SQLite и полностью обновляем модель таблицы.
 void HoursDictionary::get()
 {
     auto hours = conn->execute("SELECT hours_id, lectures, seminars, labs, tests, consult, exam FROM HOURS;");
@@ -40,6 +42,7 @@ void HoursDictionary::get()
     }
 }
 
+// Показываем форму новой записи и добавляем введённые значения в SQLite.
 void HoursDictionary::addData()
 {
     QList<FieldInfo> fields = {
@@ -62,11 +65,13 @@ void HoursDictionary::addData()
 }
 
 
+// Удаляем запись по первичному ключу и сообщаем вызывающему коду результат.
 bool HoursDictionary::deleteRecord(const QVariant& id)
 {
     return conn->executeSafe("DELETE FROM HOURS WHERE hours_id = ?;", {id});
 }
 
+// Получаем выбранную строку, редактируем её через форму и сохраняем изменения.
 void HoursDictionary::editData()
 {
     QModelIndex index = currentSourceIndex();

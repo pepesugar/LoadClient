@@ -5,19 +5,17 @@
 #include <QStandardPaths>
 #include <QDir>
 #include <QFile>
-
-#include <sqlite3.h>
-
+#include <QSqlDatabase>
 #include <QVariant>
-#include <QCryptographicHash>
 
 // Singleton
+// Единая точка доступа к локальной SQLite-базе, включая создание схемы и безопасное выполнение запросов.
 class SQLiteConnector : public QObject
 {
     Q_OBJECT
 
 private:
-    sqlite3* handler = nullptr;
+    QSqlDatabase database;
 
     SQLiteConnector(const SQLiteConnector&) = delete;
     SQLiteConnector& operator=(const SQLiteConnector&) = delete;

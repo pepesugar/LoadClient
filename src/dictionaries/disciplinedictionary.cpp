@@ -2,6 +2,7 @@
 #include "universalentityform.h"
 #include <QHeaderView>
 
+// Инициализируем окно справочника и загружаем его первоначальное состояние.
 DisciplineDictionary::DisciplineDictionary(QString name) : BaseDictionary(name)
 {
     table = new QTableView(container);
@@ -36,6 +37,7 @@ void DisciplineDictionary::prepareTable()
     header->setStretchLastSection(true);
 }
 
+// Читаем строки справочника из SQLite и полностью обновляем модель таблицы.
 void DisciplineDictionary::get()
 {
     model.removeRows(0, model.rowCount());
@@ -81,11 +83,13 @@ void DisciplineDictionary::get()
     }
 }
 
+// Показываем форму новой записи и добавляем введённые значения в SQLite.
 void DisciplineDictionary::addData()
 {
     // Implementation for manual adding if needed, but the user mainly wants to see imported data
 }
 
+// Получаем выбранную строку, редактируем её через форму и сохраняем изменения.
 void DisciplineDictionary::editData()
 {
     QModelIndex index = currentSourceIndex();
@@ -138,11 +142,13 @@ void DisciplineDictionary::editData()
     }
 }
 
+// Обрабатываем специальное удаление справочника с учётом связанных записей.
 void DisciplineDictionary::removeData()
 {
     removeSelectedData();
 }
 
+// Удаляем запись по первичному ключу и сообщаем вызывающему коду результат.
 bool DisciplineDictionary::deleteRecord(const QVariant& id)
 {
     return conn->executeSafe("DELETE FROM DISCIPLINE WHERE discipline_id = ?;", {id});

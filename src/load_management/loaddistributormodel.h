@@ -26,6 +26,7 @@ struct LoadRow {
     QString lecturerName;
 };
 
+// Табличная модель распределения нагрузки, связывающая отображаемые строки с записями SQLite.
 class LoadDistributorModel : public QAbstractTableModel
 {
     Q_OBJECT

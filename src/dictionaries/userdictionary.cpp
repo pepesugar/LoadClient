@@ -1,6 +1,7 @@
 #include "userdictionary.h"
 #include <QCryptographicHash>
 
+// Инициализируем окно справочника и загружаем его первоначальное состояние.
 UserDictionary::UserDictionary(QString windowName) : BaseDictionary(windowName)
 {
     table = new QTableView(this);
@@ -10,6 +11,7 @@ UserDictionary::UserDictionary(QString windowName) : BaseDictionary(windowName)
     mainLayout->addWidget(table);
 }
 
+// Читаем строки справочника из SQLite и полностью обновляем модель таблицы.
 void UserDictionary::get()
 {
     auto users = conn->execute(
@@ -42,6 +44,7 @@ void UserDictionary::get()
     }
 }
 
+// Показываем форму новой записи и добавляем введённые значения в SQLite.
 void UserDictionary::addData()
 {
     auto rolesData = conn->execute("SELECT role_id, role_name FROM ROLE;");
@@ -83,11 +86,13 @@ void UserDictionary::addData()
 }
 
 
+// Удаляем запись по первичному ключу и сообщаем вызывающему коду результат.
 bool UserDictionary::deleteRecord(const QVariant& id)
 {
     return conn->executeSafe("DELETE FROM USER WHERE user_id = ?;", {id});
 }
 
+// Получаем выбранную строку, редактируем её через форму и сохраняем изменения.
 void UserDictionary::editData()
 {
     QModelIndex index = currentSourceIndex();

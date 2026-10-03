@@ -13,6 +13,7 @@
 #include <QSet>
 #include <algorithm>
 
+// Инициализируем окно справочника и загружаем его первоначальное состояние.
 LearningPlanDictionary::LearningPlanDictionary(QString windowName) : BaseDictionary(windowName)
 {
     table = new QTableView(this);
@@ -22,6 +23,7 @@ LearningPlanDictionary::LearningPlanDictionary(QString windowName) : BaseDiction
     mainLayout->addWidget(table);
 }
 
+// Читаем строки справочника из SQLite и полностью обновляем модель таблицы.
 void LearningPlanDictionary::get()
 {
     auto data = conn->execute("SELECT lp.lp_id, lp.lp_year, lf.lf_name as learning_form, el.el_name as education_level, s.name, lp.last_update, lp.filename "
@@ -74,6 +76,7 @@ void LearningPlanDictionary::prepareTable()
     table->horizontalHeader()->setStretchLastSection(true);
 }
 
+// Показываем форму новой записи и добавляем введённые значения в SQLite.
 void LearningPlanDictionary::addData()
 {
     QDialog dialog(this);
@@ -134,11 +137,13 @@ void LearningPlanDictionary::addData()
     }
 }
 
+// Обрабатываем специальное удаление справочника с учётом связанных записей.
 void LearningPlanDictionary::removeData()
 {
     removeSelectedData("Удалить выбранные учебные планы и все связанные с ними дисциплины, группы и распределения?");
 }
 
+// Удаляем запись по первичному ключу и сообщаем вызывающему коду результат.
 bool LearningPlanDictionary::deleteRecord(const QVariant& id)
 {
     conn->execute("BEGIN TRANSACTION;");
@@ -169,6 +174,7 @@ bool LearningPlanDictionary::deleteRecord(const QVariant& id)
     return ok;
 }
 
+// Получаем выбранную строку, редактируем её через форму и сохраняем изменения.
 void LearningPlanDictionary::editData()
 {
     QModelIndex index = currentSourceIndex();

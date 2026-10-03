@@ -5,6 +5,7 @@
 #include <QFileDialog>
 #include <QTextStream>
 
+// Настраиваем общий UI справочника, модель-фильтр и команды боковой панели.
 BaseDictionary::BaseDictionary(QString windowName)
 {
     conn = SQLiteConnector::instance();

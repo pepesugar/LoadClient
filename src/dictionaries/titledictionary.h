@@ -4,6 +4,7 @@
 #include "basedictionary.h"
 #include "universalentityform.h"
 
+// Справочник ученых званий.
 class TitleDictionary : public BaseDictionary
 {
     Q_OBJECT

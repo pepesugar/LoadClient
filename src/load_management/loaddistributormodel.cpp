@@ -1,5 +1,6 @@
 #include "loaddistributormodel.h"
 
+// Инициализируем подключение к БД и русские заголовки колонок модели.
 LoadDistributorModel::LoadDistributorModel(QObject *parent)
     : QAbstractTableModel(parent)
 {
