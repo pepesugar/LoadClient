@@ -14,7 +14,7 @@
 #include <QSortFilterProxyModel>
 #include <QLineEdit>
 
-#include "sqliteconnector.h"
+#include "dbconnector.h"
 
 // Прокси-модель справочников: применяет независимые фильтры столбцов и числовую сортировку.
 class DictionaryFilterProxy : public QSortFilterProxyModel
@@ -26,7 +26,8 @@ public:
     void setColumnFilter(int column, const QString &text)
     {
         m_columnFilters[column] = text;
-        invalidateFilter();
+        beginFilterChange();
+        endFilterChange();
     }
 
 protected:
@@ -79,7 +80,7 @@ class BaseDictionary : public QMdiSubWindow
     Q_OBJECT
 
 protected:
-    SQLiteConnector* conn;
+    DbConnector* conn;
     QWidget* container;
     QVBoxLayout* mainLayout;
     QHBoxLayout* filterLayout;

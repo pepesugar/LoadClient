@@ -2,7 +2,7 @@
 
 #include "hoursdictionary.h"
 #include "postloaddictionary.h"
-#include "sqliteconnector.h"
+#include "dbconnector.h"
 #include "workconditionsdictionary.h"
 #include "departmentsdictionary.h"
 #include "groupdictionary.h"
@@ -28,7 +28,7 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent)
 {
     m_instance = this;
     /* ПОДГОТОВКА */
-    SQLiteConnector* connector = SQLiteConnector::instance();
+    DbConnector* connector = DbConnector::instance();
 
     /* ОКНО ПРИЛОЖЕНИЯ */
 
@@ -186,7 +186,7 @@ void MainWindow::changeEvent(QEvent* event)
 
 void MainWindow::addHumanButton()
 {
-    auto connector = SQLiteConnector::instance();
+    auto connector = DbConnector::instance();
     auto rolesData = connector->execute("SELECT role_id, role_name FROM ROLE;");
 
     QStringList roleNames;

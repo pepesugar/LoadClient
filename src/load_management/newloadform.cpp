@@ -37,7 +37,7 @@ NewLoadForm::NewLoadForm(QWidget *parent) : QDialog(parent) {
 }
 
 void NewLoadForm::loadData() {
-    SQLiteConnector* conn = SQLiteConnector::instance();
+    DbConnector* conn = DbConnector::instance();
     auto lecturers = conn->execute("SELECT l.lecturer_id, u.surname || ' ' || u.name || ' ' || u.third_name as fio FROM LECTURER l JOIN USER u ON l.user_id = u.user_id");
     for(const auto &l : lecturers) {
         lecturerCombo->addItem(l["fio"].toString(), l["lecturer_id"].toInt());
@@ -50,7 +50,7 @@ void NewLoadForm::loadData() {
 }
 
 void NewLoadForm::addGroupRow() {
-    SQLiteConnector* conn = SQLiteConnector::instance();
+    DbConnector* conn = DbConnector::instance();
     QComboBox *groupCombo = new QComboBox();
     auto groups = conn->execute("SELECT group_id, name, learning_plan_id FROM \"GROUP\"");
     for(const auto &g : groups) {
@@ -65,7 +65,7 @@ void NewLoadForm::addGroupRow() {
             int lpId = senderCombo->itemData(index).toInt();
             updateDisciplineList(lpId);
             
-            SQLiteConnector* conn = SQLiteConnector::instance();
+            DbConnector* conn = DbConnector::instance();
             auto res = conn->execute("SELECT group_id FROM \"GROUP\" WHERE name = ?", {senderCombo->currentText()});
             if (!res.isEmpty()) {
                 senderCombo->setProperty("groupId", res[0]["group_id"].toInt());
@@ -79,7 +79,7 @@ void NewLoadForm::addGroupRow() {
     int lpId = groupCombo->itemData(0).toInt();
     updateDisciplineList(lpId);
     
-    SQLiteConnector* conn_init = SQLiteConnector::instance();
+    DbConnector* conn_init = DbConnector::instance();
     auto res = conn_init->execute("SELECT group_id FROM \"GROUP\" WHERE name = ?", {groupCombo->currentText()});
     if (!res.isEmpty()) {
         groupCombo->setProperty("groupId", res[0]["group_id"].toInt());
@@ -87,7 +87,7 @@ void NewLoadForm::addGroupRow() {
 }
 
 void NewLoadForm::updateDisciplineList(int lpId) {
-    SQLiteConnector* conn = SQLiteConnector::instance();
+    DbConnector* conn = DbConnector::instance();
     disciplineCombo->clear();
     auto disciplines = conn->execute("SELECT d.discipline_id, "
                                      "d.discipline_name || ' (Курс ' || d.course || ', Сем ' || d.semester || ', Аттестация: ' || IFNULL(af.af_name, 'нет') || ')' as display_name "
@@ -100,7 +100,7 @@ void NewLoadForm::updateDisciplineList(int lpId) {
 }
 
 void NewLoadForm::saveLoad() {
-    SQLiteConnector* conn = SQLiteConnector::instance();
+    DbConnector* conn = DbConnector::instance();
     conn->execute("BEGIN TRANSACTION;");
 
     double l = hoursTable->item(0, 0) ? hoursTable->item(0, 0)->text().toDouble() : 0;

@@ -7,7 +7,7 @@
 #include <QVariantMap>
 #include <QMap>
 #include <QStringList>
-#include "../src/db_connector/sqliteconnector.h"
+#include "../src/db_connector/dbconnector.h"
 
 // Данные одного курса/семестра: формы аттестации и распределение часов по видам работ.
 struct SemesterData {

@@ -14,8 +14,7 @@ find_package(Qt6 REQUIRED COMPONENTS Core Sql)
 add_library(plx_parser STATIC
     plxparser.cpp
     plxparser.h
-    ../src/db_connector/sqliteconnector.cpp
-    ../src/db_connector/sqliteconnector.h
+    ../src/db_connector/dbconnector.h
 )
 
 target_link_libraries(plx_parser PUBLIC Qt6::Core Qt6::Sql)

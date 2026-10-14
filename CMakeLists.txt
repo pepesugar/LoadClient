@@ -11,15 +11,17 @@ set(CMAKE_AUTORCC ON)
 find_package(Qt6 COMPONENTS Core Gui Widgets Sql REQUIRED)
 
 # 1. Отдельный модуль парсера
-add_subdirectory(plx-parser)
-
-# 2. Модуль работы с БД
+# 1. Модуль работы с БД
 add_library(db_module STATIC
-    src/db_connector/sqliteconnector.h
-    src/db_connector/sqliteconnector.cpp
+    src/db_connector/dbconnector.h
+    src/db_connector/dbconnector.cpp
 )
 target_link_libraries(db_module PUBLIC Qt6::Sql Qt6::Core)
 target_include_directories(db_module PUBLIC src/db_connector)
+
+# 2. Отдельный модуль парсера
+add_subdirectory(plx-parser)
+target_link_libraries(plx_parser PUBLIC db_module)
 
 # 3. Базовый модуль форм и справочников
 add_library(base_ui STATIC
@@ -77,6 +79,8 @@ add_library(load_management STATIC
     src/load_management/loaddistributormodel.cpp
     src/load_management/newloadform.h
     src/load_management/newloadform.cpp
+    src/load_management/newstreamform.h
+    src/load_management/newstreamform.cpp
     src/load_management/teacherdelegate.h
     src/load_management/teacherdelegate.cpp
 )
@@ -101,3 +105,24 @@ include(GNUInstallDirs)
 install(TARGETS nir6client_att2
     RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
 )
+
+include(InstallRequiredSystemLibraries)
+
+set(CPACK_PACKAGE_NAME "LoadDistributor")
+set(CPACK_PACKAGE_VENDOR "LoadDistributor")
+set(CPACK_PACKAGE_DESCRIPTION_SUMMARY "Учебный распределитель нагрузки")
+set(CPACK_PACKAGE_INSTALL_DIRECTORY "LoadDistributor")
+set(CPACK_PACKAGE_VERSION "0.1.0")
+set(CPACK_GENERATOR "ZIP")
+if (WIN32)
+    set(CPACK_GENERATOR "ZIP;NSIS")
+    set(CPACK_NSIS_DISPLAY_NAME "LoadDistributor")
+    set(CPACK_NSIS_PACKAGE_NAME "LoadDistributor")
+    set(CPACK_NSIS_ENABLE_UNINSTALL_BEFORE_INSTALL ON)
+endif()
+
+if (WIN32)
+    install(SCRIPT "${CMAKE_SOURCE_DIR}/cmake/DeployQt.cmake")
+endif()
+
+include(CPack)

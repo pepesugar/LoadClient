@@ -3,7 +3,7 @@
 
 #include <QStyledItemDelegate>
 #include <QComboBox>
-#include "sqliteconnector.h"
+#include "dbconnector.h"
 
 // Делегат таблицы, предоставляющий редактор выбора преподавателя и сохраняющий его в модель.
 class TeacherDelegate : public QStyledItemDelegate

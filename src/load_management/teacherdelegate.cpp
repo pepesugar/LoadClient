@@ -12,7 +12,7 @@ QWidget *TeacherDelegate::createEditor(QWidget *parent, const QStyleOptionViewIt
     QComboBox *editor = new QComboBox(parent);
     editor->setFrame(false);
 
-    auto db = SQLiteConnector::instance();
+    auto db = DbConnector::instance();
     auto lecturers = db->execute(
         "SELECT l.lecturer_id, u.surname || ' ' || u.name as fio "
         "FROM LECTURER l "

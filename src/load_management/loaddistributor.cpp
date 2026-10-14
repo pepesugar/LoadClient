@@ -1,5 +1,6 @@
 #include "loaddistributor.h"
 #include "newloadform.h"
+#include "newstreamform.h"
 #include "teacherdelegate.h"
 #include "universalentityform.h"
 #include <QHeaderView>
@@ -9,7 +10,7 @@
 // Создаём окно распределения нагрузки и подготавливаем его модель и таблицу.
 LoadDistributor::LoadDistributor(QString windowName, QWidget *parent) : QMdiSubWindow(parent)
 {
-    conn = SQLiteConnector::instance();
+    conn = DbConnector::instance();
     setWindowTitle(windowName);
     
     container = new QWidget(this);
@@ -27,6 +28,7 @@ LoadDistributor::LoadDistributor(QString windowName, QWidget *parent) : QMdiSubW
     sideLayout->setAlignment(Qt::AlignTop);
 
     auto* addButton = new QPushButton("Добавить запись", sidePanelButtons);
+    auto* addStreamButton = new QPushButton("Добавить поток", sidePanelButtons);
     editSideButton = new QPushButton("Изменить", sidePanelButtons);
     deleteSideButton = new QPushButton("Удалить", sidePanelButtons);
 
@@ -34,10 +36,15 @@ LoadDistributor::LoadDistributor(QString windowName, QWidget *parent) : QMdiSubW
     deleteSideButton->setEnabled(false);
 
     connect(addButton, &QPushButton::clicked, this, &LoadDistributor::addData);
+    connect(addStreamButton, &QPushButton::clicked, this, [this]() {
+        NewStreamForm form(this);
+        if (form.exec() == QDialog::Accepted) get();
+    });
     connect(editSideButton, &QPushButton::clicked, this, &LoadDistributor::editData);
     connect(deleteSideButton, &QPushButton::clicked, this, &LoadDistributor::deleteData);
 
     sideLayout->addWidget(addButton);
+    sideLayout->addWidget(addStreamButton);
     sideLayout->addWidget(editSideButton);
     sideLayout->addWidget(deleteSideButton);
 
@@ -134,15 +141,23 @@ void LoadDistributor::deleteData()
     if (reply != QMessageBox::Yes) return;
 
     QList<QPair<int, int>> recordsToDelete;
+    QList<int> streamsToDelete;
     for (const auto& index : selectedRows) {
         if (index.isValid()) {
             int rowIdx = index.row();
             const LoadRow &row = m_customModel->dataList().at(rowIdx);
-            recordsToDelete.append({row.disciplineId, row.groupId});
+            if (row.streamId > 0) {
+                if (!streamsToDelete.contains(row.streamId)) streamsToDelete.append(row.streamId);
+            } else {
+                recordsToDelete.append({row.disciplineId, row.groupId});
+            }
         }
     }
 
     conn->execute("BEGIN TRANSACTION;");
+    for (int streamId : streamsToDelete) {
+        conn->executeSafe("DELETE FROM LOAD_STREAM WHERE stream_id = ?;", {streamId});
+    }
     for (const auto& pair : recordsToDelete) {
         conn->executeSafe("DELETE FROM LOAD WHERE discipline_id = ? AND group_id = ?;", {pair.first, pair.second});
     }

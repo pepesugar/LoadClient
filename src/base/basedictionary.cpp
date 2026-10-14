@@ -8,7 +8,7 @@
 // Настраиваем общий UI справочника, модель-фильтр и команды боковой панели.
 BaseDictionary::BaseDictionary(QString windowName)
 {
-    conn = SQLiteConnector::instance();
+    conn = DbConnector::instance();
     setWindowTitle(windowName);
     container = new QWidget(this);
     mainLayout = new QVBoxLayout();

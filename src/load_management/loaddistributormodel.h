@@ -4,9 +4,10 @@
 #include <QAbstractTableModel>
 #include <QVariant>
 #include <QList>
-#include "sqliteconnector.h"
+#include "dbconnector.h"
 
 struct LoadRow {
+    int streamId = 0;
     int disciplineId;
     int groupId;
     int hoursId;
@@ -47,7 +48,7 @@ public:
 private:
     QList<LoadRow> m_data;
     QStringList m_headers;
-    SQLiteConnector* m_db;
+    DbConnector* m_db;
 };
 
 #endif // LOADDISTRIBUTORMODEL_H

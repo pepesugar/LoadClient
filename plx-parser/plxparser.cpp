@@ -1,10 +1,11 @@
 #include "plxparser.h"
-#include "../src/db_connector/sqliteconnector.h"
+#include "../src/db_connector/dbconnector.h"
 #include <QFile>
 #include <QDebug>
 #include <QXmlStreamReader>
 #include <QDateTime>
 #include <QFileInfo>
+#include <QCryptographicHash>
 #include <algorithm>
 #include <cstdio>
 
@@ -27,19 +28,33 @@ bool PlxParser::parse(const QString &filePath)
 
     qDebug() << "[PlxParser] Starting parse of:" << filePath;
     planInfo["filename"] = QFileInfo(filePath).fileName();
+    QFile source(filePath);
+    if (source.open(QIODevice::ReadOnly)) {
+        planInfo["content_hash"] = QString(QCryptographicHash::hash(
+            source.readAll(), QCryptographicHash::Sha256).toHex());
+        source.close();
+    } else {
+        qWarning() << "[PlxParser] Cannot open file:" << filePath;
+        return false;
+    }
     parseXml(filePath);
 
     qDebug() << "[PlxParser] XML parsing finished. Raw entries:" << rawPlanEntries.size();
-    if (!rawPlanEntries.isEmpty()) {
-        processPlanEntries();
+    if (rawPlanEntries.isEmpty()) {
+        qWarning() << "[PlxParser] No plan hour entries found.";
+        return false;
     }
-    return true;
+    processPlanEntries();
+    return !structuredDisciplines.isEmpty();
 }
 
 void PlxParser::parseXml(const QString &filePath)
 {
     QFile file(filePath);
-    if (!file.open(QIODevice::ReadOnly)) return;
+    if (!file.open(QIODevice::ReadOnly)) {
+        qWarning() << "[PlxParser] Cannot open XML:" << filePath;
+        return;
+    }
 
     QXmlStreamReader xml(&file);
     int currentCourse = 0;
@@ -230,6 +245,9 @@ void PlxParser::parseXml(const QString &filePath)
         }
     }
 
+    if (xml.hasError()) {
+        qWarning() << "[PlxParser] XML error:" << xml.errorString();
+    }
     file.close();
 }
 
@@ -333,12 +351,30 @@ void PlxParser::processPlanEntries()
 
 bool PlxParser::saveToDatabase()
 {
-    SQLiteConnector *conn = SQLiteConnector::instance();
-    conn->execute("BEGIN TRANSACTION;");
+    DbConnector *conn = DbConnector::instance();
+    if (!conn->executeSafe("BEGIN IMMEDIATE;")) {
+        return false;
+    }
+    auto fail = [conn]() {
+        conn->executeSafe("ROLLBACK;");
+        return false;
+    };
+    const QString contentHash = planInfo.value("content_hash").toString();
+    if (contentHash.isEmpty()) {
+        return fail();
+    }
+    if (!conn->execute("SELECT lp_id FROM LEARNING_PLAN WHERE content_hash = ?;", {contentHash}).isEmpty()) {
+        conn->executeSafe("COMMIT;");
+        qWarning() << "[PlxParser] Plan with this content hash already exists.";
+        return true;
+    }
 
     qDebug() << "[PlxParser] saveToDatabase: structuredDisciplines size =" << structuredDisciplines.size();
 
     QString lpYear = planInfo.value("lp_year").toString();
+    if (lpYear.size() > 4) {
+        lpYear = lpYear.left(4);
+    }
     QString specName = planInfo.value("specialisation").toString();
     QString specCode = planInfo.value("specialisation_code").toString();
     if (specName.isEmpty()) specName = planInfo.value("filename").toString();
@@ -348,18 +384,24 @@ bool PlxParser::saveToDatabase()
     auto res = conn->execute("SELECT specialisation_id FROM SPECIALISATION WHERE name=?;", {specName});
     int sId;
     if (res.isEmpty()) {
-        conn->executeSafe("INSERT INTO SPECIALISATION (name, code) VALUES (?,?);", {specName, specCode});
+        if (!conn->executeSafe(
+                "INSERT INTO SPECIALISATION (name, code) VALUES (?,?);",
+                {specName, specCode})) {
+            return fail();
+        }
         sId = conn->execute("SELECT last_insert_rowid() as id;").first()["id"].toInt();
     } else sId = res.first()["specialisation_id"].toInt();
 
-    QString lastUpdate = QDateTime::currentDateTime().toString("dd.MM.yyyy HH:mm:ss");
+    QString lastUpdate = QDateTime::currentDateTime().toString("dd.MM.yyyy");
     QString filename = planInfo.value("filename").toString();
 
     QString lfName = planInfo.value("learning_form_name", "Очная").toString();
     auto lfRes = conn->execute("SELECT lf_id FROM LEARNING_FORM WHERE lf_name=?;", {lfName});
     int lfId;
     if (lfRes.isEmpty()) {
-        conn->executeSafe("INSERT INTO LEARNING_FORM (lf_name) VALUES (?);", {lfName});
+        if (!conn->executeSafe("INSERT INTO LEARNING_FORM (lf_name) VALUES (?);", {lfName})) {
+            return fail();
+        }
         lfId = conn->execute("SELECT last_insert_rowid() as id;").first()["id"].toInt();
     } else lfId = lfRes.first()["lf_id"].toInt();
 
@@ -367,13 +409,28 @@ bool PlxParser::saveToDatabase()
     auto elRes = conn->execute("SELECT el_id FROM EDUCATION_LEVEL WHERE el_name=?;", {elName});
     int elId;
     if (elRes.isEmpty()) {
-        conn->executeSafe("INSERT INTO EDUCATION_LEVEL (el_name) VALUES (?);", {elName});
-        elId = conn->execute("SELECT last_insert_rowid() as id;").first()["id"].toInt();
+        elId = conn->execute("SELECT COALESCE(MAX(el_id), 0) + 1 AS id FROM EDUCATION_LEVEL;")
+                    .value(0).value("id").toInt();
+        if (!conn->executeSafe(
+                "INSERT INTO EDUCATION_LEVEL (el_id, el_name) VALUES (?, ?);",
+                {elId, elName})) {
+            return fail();
+        }
     } else elId = elRes.first()["el_id"].toInt();
 
-    conn->executeSafe("INSERT INTO LEARNING_PLAN (lp_year, learning_form, specialisation, last_update, filename, education_level) VALUES (?,?,?,?,?,?);",
-                      {lpYear, lfId, sId, lastUpdate, filename, elId});
+    int logicalPlanId = conn->execute("SELECT COALESCE(MAX(logical_plan_id), 0) + 1 AS id FROM LEARNING_PLAN;")
+                            .value(0).value("id").toInt();
+    if (!conn->executeSafe(
+            "INSERT INTO LEARNING_PLAN "
+            "(lp_year, learning_form, specialisation, last_update, filename, education_level, "
+            "content_hash, logical_plan_id, version_no, is_current) VALUES (?,?,?,?,?,?,?,?,?,1);",
+            {lpYear, lfId, sId, lastUpdate, filename, elId, contentHash, logicalPlanId, 1})) {
+        return fail();
+    }
     int lpId = conn->execute("SELECT last_insert_rowid() as id;").first()["id"].toInt();
+    if (lpId <= 0) {
+        return fail();
+    }
 
     for (auto it = structuredDisciplines.begin(); it != structuredDisciplines.end(); ++it) {
         auto &disc = it.value();
@@ -396,15 +453,44 @@ bool PlxParser::saveToDatabase()
                 atts.prepend("Экзамен");
             }
             
-            QString afName = atts.isEmpty() ? "Нет" : atts.join(" + ");
+            if (atts.isEmpty()) {
+                atts << "Нет аттестации";
+            }
+            QString afName = atts.join(" + ");
             
             auto afRes = conn->execute("SELECT af_id FROM ATTEST_FORM WHERE af_name=?;", {afName});
             int afId;
             if (afRes.isEmpty()) {
-                conn->executeSafe("INSERT INTO ATTEST_FORM (af_name) VALUES (?);", {afName});
+                if (!conn->executeSafe("INSERT INTO ATTEST_FORM (af_name) VALUES (?);", {afName})) {
+                    return fail();
+                }
                 afId = conn->execute("SELECT last_insert_rowid() as id;").first()["id"].toInt();
             } else {
                 afId = afRes.first()["af_id"].toInt();
+            }
+
+            for (const QString &attName : atts) {
+                auto workKind = conn->execute(
+                    "SELECT work_kind_id FROM WORK_KIND "
+                    "WHERE lower(trim(work_kind_name)) = lower(trim(?));", {attName});
+                int workKindId = workKind.isEmpty()
+                    ? conn->execute("SELECT COALESCE(MAX(work_kind_id), 0) + 1 AS id FROM WORK_KIND;")
+                          .value(0).value("id").toInt()
+                    : workKind.first()["work_kind_id"].toInt();
+                if (workKind.isEmpty() &&
+                    !conn->executeSafe(
+                        "INSERT INTO WORK_KIND (work_kind_id, work_kind_name) VALUES (?, ?);",
+                        {workKindId, attName})) {
+                    return fail();
+                }
+                if (conn->execute("SELECT afi_id FROM ATTEST_FORM_ITEM "
+                                  "WHERE af_id = ? AND work_kind_id = ?;",
+                                  {afId, workKindId}).isEmpty() &&
+                    !conn->executeSafe(
+                        "INSERT INTO ATTEST_FORM_ITEM (af_id, work_kind_id) VALUES (?, ?);",
+                        {afId, workKindId})) {
+                    return fail();
+                }
             }
 
             double lec = sem.hoursBreakdown.value(QString::number(WorkKind::Lectures), 0);
@@ -437,7 +523,11 @@ bool PlxParser::saveToDatabase()
                  tests = total; // Fallback for specific plans where only total is given
             }
 
-            int hId = conn->getOrCreateHours(lec, pr, lab, tests, consult, ex_hours, total, review, self_study);
+            int hId = conn->getOrCreateHours(
+                lec, pr, lab, tests, consult, ex_hours, total, review, self_study, cpc);
+            if (hId < 0) {
+                return fail();
+            }
 
             qDebug() << "[PlxParser] Inserting discipline:" << disc.name 
                      << "deptId:" << disc.departmentId
@@ -455,16 +545,57 @@ bool PlxParser::saveToDatabase()
                 auto dRes = conn->execute("SELECT department_id FROM DEPARTMENT WHERE department_id=?;", {disc.departmentId});
                 if (dRes.isEmpty()) {
                     QString deptName = "Кафедра №" + QString::number(disc.departmentId);
-                    conn->executeSafe("INSERT INTO DEPARTMENT (department_id, name) VALUES (?, ?);", {disc.departmentId, deptName});
+                    if (!conn->executeSafe(
+                            "INSERT INTO DEPARTMENT (department_id, name) VALUES (?, ?);",
+                            {disc.departmentId, deptName})) {
+                        return fail();
+                    }
                     std::cout << "[PlxParser] Auto-created department: " << disc.departmentId << std::endl;
                 }
             }
 
-            conn->executeSafe("INSERT INTO DISCIPLINE (discipline_name, attest_form, learning_plan, hours, course, semester, department_id) VALUES (?,?,?,?,?,?,?);",
-                              {disc.name, afId, lpId, hId, sem.course, sem.semester, disc.departmentId});
+            if (!conn->executeSafe(
+                    "INSERT INTO DISCIPLINE "
+                    "(discipline_name, attest_form, learning_plan, hours, course, semester, department_id) "
+                    "VALUES (?,?,?,?,?,?,?);",
+                    {disc.name, afId, lpId, hId, sem.course, sem.semester, disc.departmentId})) {
+                return fail();
+            }
+
+            const QString identityKey = QString("%1|%2|%3|%4|%5|%6")
+                .arg(disc.name.trimmed().toCaseFolded())
+                .arg(sem.course)
+                .arg(sem.semester)
+                .arg(hId)
+                .arg(afId)
+                .arg(disc.departmentId);
+            auto catalog = conn->execute(
+                "SELECT discipline_id FROM DISCIPLINE_CATALOG WHERE identity_key = ?;",
+                {identityKey});
+            int catalogId = catalog.isEmpty()
+                ? -1
+                : catalog.first()["discipline_id"].toInt();
+            if (catalogId < 0) {
+                if (!conn->executeSafe(
+                        "INSERT INTO DISCIPLINE_CATALOG (discipline_name, identity_key) VALUES (?, ?);",
+                        {disc.name.trimmed(), identityKey})) {
+                    return fail();
+                }
+                catalogId = conn->execute("SELECT last_insert_rowid() AS id;").first()["id"].toInt();
+            }
+            if (!conn->executeSafe(
+                    "INSERT OR IGNORE INTO PLAN_DISCIPLINE "
+                    "(discipline_id, learning_plan_id, attest_form, hours, course, semester, department_id) "
+                    "VALUES (?, ?, ?, ?, ?, ?, ?);",
+                    {catalogId, lpId, afId, hId, sem.course, sem.semester, disc.departmentId})) {
+                return fail();
+            }
         }
     }
-    conn->execute("COMMIT;");
+    if (!conn->executeSafe("COMMIT;")) {
+        conn->executeSafe("ROLLBACK;");
+        return false;
+    }
     return true;
 }
 

@@ -80,3 +80,13 @@ CMakeLists.txt.user*
 .rcc/
 .uic/
 /build*/
+/**/build*/
+/cmake-build-*/
+/_build*/
+/__cmake_systeminformation/
+/package/
+/dist/
+/install/
+*.zip
+*.msi
+*.nsis

@@ -7,7 +7,7 @@
 #include <QPushButton>
 #include <QVBoxLayout>
 #include <QLabel>
-#include "sqliteconnector.h"
+#include "dbconnector.h"
 
 // Диалог создания новой записи нагрузки с выбором плана, дисциплины, групп и часов.
 class NewLoadForm : public QDialog {

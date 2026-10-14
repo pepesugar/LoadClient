@@ -4,7 +4,7 @@
 LoadDistributorModel::LoadDistributorModel(QObject *parent)
     : QAbstractTableModel(parent)
 {
-    m_db = SQLiteConnector::instance();
+    m_db = DbConnector::instance();
     m_headers << "Дисциплина" << "Институт" << "Курс" << "Семестр" << "Группа"
               << "Лекции" << "Практики" << "Лабораторные" << "Конс" << "Экз" << "Всего" << "Преподаватель";
 }
@@ -101,8 +101,8 @@ void LoadDistributorModel::refresh()
     beginResetModel();
     m_data.clear();
 
-    QString query = 
-        "SELECT d.discipline_id, d.discipline_name, dep.institute, d.course, d.semester, "
+    QString query =
+        "SELECT 0 AS stream_id, d.discipline_id, d.discipline_name, dep.institute, d.course, d.semester, "
         "g.group_id, g.name as group_name, h.hours_id, h.lectures, h.seminars, h.labs, h.tests, h.consult, h.exam, "
         "(h.lectures + h.seminars + h.labs + h.tests + h.consult + h.exam) as total_hours, "
         "l.lecturer_id, u.surname || ' ' || u.name || ' ' || IFNULL(u.third_name, '') as lecturer_fio "
@@ -115,12 +115,39 @@ void LoadDistributorModel::refresh()
         "LEFT JOIN LECTURER lec ON l.lecturer_id = lec.lecturer_id "
         "LEFT JOIN USER u ON lec.user_id = u.user_id "
         "LEFT JOIN DEPARTMENT dep ON lec.department_id = dep.department_id "
-        "GROUP BY d.discipline_id, g.group_id";
+        "WHERE NOT EXISTS ("
+        "SELECT 1 FROM LOAD_STREAM_GROUP lsg "
+        "JOIN LOAD_STREAM_DISCIPLINE lsd ON lsd.stream_id = lsg.stream_id "
+        "WHERE lsg.group_id = g.group_id AND lsd.discipline_id = d.discipline_id) "
+        "GROUP BY d.discipline_id, g.group_id "
+        "UNION ALL "
+        "SELECT ls.stream_id, d.discipline_id, "
+        "CASE WHEN ls.name <> '' THEN ls.name || ' / ' || d.discipline_name ELSE d.discipline_name END, "
+        "dep.institute, d.course, d.semester, g.group_id, g.name, h.hours_id, "
+        "(h.lectures * (SELECT COUNT(DISTINCT glp.learning_plan_id) "
+        "FROM LOAD_STREAM_GROUP slsg JOIN \"GROUP\" glp ON glp.group_id = slsg.group_id "
+        "WHERE slsg.stream_id = ls.stream_id)) AS lectures, "
+        "0 AS seminars, 0 AS labs, 0 AS tests, 0 AS consult, 0 AS exam, "
+        "(h.lectures * (SELECT COUNT(DISTINCT glp.learning_plan_id) "
+        "FROM LOAD_STREAM_GROUP slsg JOIN \"GROUP\" glp ON glp.group_id = slsg.group_id "
+        "WHERE slsg.stream_id = ls.stream_id)) AS total_hours, "
+        "ls.lecturer_id, u.surname || ' ' || u.name || ' ' || IFNULL(u.third_name, '') "
+        "FROM LOAD_STREAM ls "
+        "JOIN LOAD_STREAM_GROUP lsg ON lsg.stream_id = ls.stream_id "
+        "JOIN LOAD_STREAM_DISCIPLINE lsd ON lsd.stream_id = ls.stream_id "
+        "JOIN DISCIPLINE d ON d.discipline_id = lsd.discipline_id "
+        "JOIN HOURS h ON d.hours = h.hours_id "
+        "LEFT JOIN DEPARTMENT dep ON d.department_id = dep.department_id "
+        "LEFT JOIN LECTURER lec ON lec.lecturer_id = ls.lecturer_id "
+        "LEFT JOIN USER u ON u.user_id = lec.user_id "
+        "JOIN \"GROUP\" g ON g.group_id = lsg.group_id "
+        "GROUP BY ls.stream_id, d.discipline_id, g.group_id";
 
     auto results = m_db->execute(query);
 
     for (const auto& res : results) {
         LoadRow row;
+        row.streamId = res["stream_id"].toInt();
         row.disciplineId = res["discipline_id"].toInt();
         row.groupId = res["group_id"].toInt();
         row.hoursId = res["hours_id"].toInt();

@@ -8,7 +8,7 @@
 #include <QTableView>
 #include <QPushButton>
 #include "loaddistributormodel.h"
-#include "sqliteconnector.h"
+#include "dbconnector.h"
 
 // Окно просмотра и редактирования распределения учебной нагрузки по группам и преподавателям.
 class LoadDistributor : public QMdiSubWindow
@@ -26,7 +26,7 @@ private slots:
     void deleteData();
 
 private:
-    SQLiteConnector* conn;
+    DbConnector* conn;
     QWidget* container;
     QVBoxLayout* mainLayout;
     QTableView* table;
