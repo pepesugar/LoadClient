@@ -1,0 +1,55 @@
+registry_version: 1.0.0
+project:
+  name: LoadDistributor
+  source_directory: ..
+  template_directory: ../docs
+  test_directory: tests
+templates:
+  - id: installation-guide
+    file: ../docs/installation-guide.yaml
+    scenario: Установка и первичная проверка
+    parameters:
+      required: [package_file, target_os]
+      optional: [application_name, qt_runtime]
+  - id: user-guide
+    file: ../docs/user-guide.yaml
+    scenario: Работа заведующего кафедрой с нагрузкой
+    parameters:
+      required: [department_name, academic_year]
+      optional: [responsible_role, approval_process]
+  - id: build-guide
+    file: ../docs/build-guide.yaml
+    scenario: Конфигурация и сборка CMake
+    parameters:
+      required: [qt_version]
+      optional: [build_dir, generator, build_config]
+  - id: database-schema
+    file: ../docs/database-schema.yaml
+    scenario: Описание SQLite-схемы и миграций
+    parameters:
+      required: [migration_policy]
+      optional: [schema_version, audience]
+  - id: doxygen-reference
+    file: ../docs/doxygen-reference.yaml
+    scenario: Doxygen-комментарий API
+    parameters:
+      required: [symbol_name, responsibility]
+      optional: [symbol_kind, parameters, return_value]
+  - id: architecture-overview
+    file: ../docs/architecture-overview.yaml
+    scenario: Архитектурный обзор
+    parameters:
+      required: [domain_owner]
+      optional: [document_scope, integration_boundary]
+  - id: troubleshooting-guide
+    file: ../docs/troubleshooting-guide.yaml
+    scenario: Диагностика неисправностей
+    parameters:
+      required: [log_location]
+      optional: [support_contact, backup_location]
+  - id: release-notes
+    file: ../docs/release-notes.yaml
+    scenario: Заметки о выпуске
+    parameters:
+      required: [release_version, release_date, highlights]
+      optional: [migration_required, verification_command]
