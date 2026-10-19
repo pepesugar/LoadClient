@@ -26,7 +26,7 @@ LearningPlanDictionary::LearningPlanDictionary(QString windowName) : BaseDiction
 // Читаем строки справочника из SQLite и полностью обновляем модель таблицы.
 void LearningPlanDictionary::get()
 {
-    auto data = conn->execute("SELECT lp.lp_id, lp.lp_year, lf.lf_name as learning_form, el.el_name as education_level, s.name, lp.last_update, lp.filename "
+    auto data = conn->execute("SELECT lp.lp_id, lp.lp_year, lf.lf_name as learning_form, el.el_name as education_level, COALESCE(NULLIF(s.short_name, ''), s.name) as name, lp.last_update, lp.filename "
                              "FROM LEARNING_PLAN lp "
                              "JOIN SPECIALISATION s ON lp.specialisation = s.specialisation_id "
                              "LEFT JOIN LEARNING_FORM lf ON lp.learning_form = lf.lf_id "

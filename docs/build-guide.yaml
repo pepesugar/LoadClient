@@ -1,0 +1,44 @@
+id: build-guide
+version: 1.0.0
+title: Руководство по сборке
+description: Конфигурация и сборка CMake-проекта Qt6 с SQLite.
+variables:
+  - name: build_dir
+    required: false
+    default: build
+    description: Каталог сборки.
+  - name: qt_version
+    required: true
+    description: Установленная версия Qt.
+  - name: generator
+    required: false
+    default: Ninja
+    description: Генератор CMake.
+  - name: build_config
+    required: false
+    default: Release
+    description: Конфигурация сборки.
+template: |
+  # Сборка проекта
+
+  ## Инструменты
+  - CMake 3.16 или новее.
+  - Компилятор C++17.
+  - Qt {{ qt_version }} с компонентами Core, Gui, Widgets и Sql.
+  - Генератор: {{ generator }}.
+
+  ## Конфигурация
+  ```sh
+  cmake -S . -B {{ build_dir }} -G "{{ generator }}" \
+    -DCMAKE_BUILD_TYPE={{ build_config }}
+  ```
+
+  ## Сборка
+  ```sh
+  cmake --build {{ build_dir }} --config {{ build_config }}
+  ```
+
+  В проект входят библиотеки `db_module`, `base_ui`, `dictionaries`,
+  `load_management`, `plx_parser` и исполняемый файл `nir6client_att2`.
+  SQLite подключается через Qt SQL; отдельный драйвер QSQLITE должен быть доступен
+  целевой среде.

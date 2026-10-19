@@ -43,7 +43,7 @@ void DisciplineDictionary::get()
     model.removeRows(0, model.rowCount());
     auto data = conn->execute(
         "SELECT d.discipline_id, d.discipline_name, dep.name as dept_name, "
-        "lp.lp_year || ' (' || s.name "
+        "lp.lp_year || ' (' || COALESCE(NULLIF(s.short_name, ''), s.name) "
         "   || ' | ' || COALESCE(el.el_name, 'Не указан') "
         "   || ' | ' || COALESCE(lf.lf_name, 'Очная') "
         "   || ') [' || COALESCE(lp.last_update, 'нет даты') || ']' as plan_info, "

@@ -1,0 +1,42 @@
+id: database-schema
+version: 1.0.0
+title: Справочник схемы данных
+description: Объяснение ключевых таблиц и ограничений SQLite-схемы.
+variables:
+  - name: schema_version
+    required: false
+    default: текущая версия схемы
+    description: Версия схемы в документе.
+  - name: migration_policy
+    required: true
+    description: Правило миграции существующих баз.
+  - name: audience
+    required: false
+    default: разработчики и сопровождающие
+    description: Целевая аудитория.
+template: |
+  # Схема SQLite ({{ schema_version }})
+
+  Документ предназначен для: {{ audience }}.
+
+  ## Основные сущности
+  - `ROLE` и `USER` — роли и учётные записи.
+  - `DEPARTMENT`, `SPECIALISATION`, `LEARNING_PLAN` — структура кафедры и
+    учебные планы.
+    `SPECIALISATION.short_name` — необязательное краткое название направления;
+    при пустом значении интерфейс использует полное `name`.
+  - `DISCIPLINE_CATALOG`, `PLAN_DISCIPLINE`, `HOURS`, `ATTEST_FORM` —
+    дисциплины, часы и формы аттестации.
+  - `GROUP`, `LECTURER`, `LOAD_STREAM` — группы, преподаватели и потоки.
+  - `LOAD_ASSIGNMENT` и `LOAD_ASSIGNMENT_GROUP` — назначение нагрузки и её
+    распределение по группам.
+
+  ## Ограничения
+  Внешние ключи включаются через `PRAGMA foreign_keys=ON`; потоковые связи
+  удаляются каскадно, а ссылки на справочники защищены `ON DELETE RESTRICT`.
+  Доли находятся в `(0, 1]`, часы неотрицательны, курс ограничен диапазоном
+  1–6, семестр — 1–12.
+
+  ## Миграции
+  При запуске схема создаётся в транзакции, существующие данные не пересоздаются.
+  Политика обновления: {{ migration_policy }}.

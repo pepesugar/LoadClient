@@ -62,37 +62,9 @@ Qt::ItemFlags LoadDistributorModel::flags(const QModelIndex &index) const
 
 bool LoadDistributorModel::setData(const QModelIndex &index, const QVariant &value, int role)
 {
-    if (index.isValid() && role == Qt::EditRole && index.column() == 9) {
-        QList<QVariant> list = value.toList();
-        if (list.size() < 2) return false;
-
-        int lecturerId = list[0].toInt();
-        QString lecturerName = list[1].toString();
-
-        LoadRow &row = m_data[index.row()];
-        
-        bool ok;
-        if (lecturerId == 0) {
-            ok = m_db->executeSafe(
-                "DELETE FROM LOAD WHERE discipline_id = ? AND group_id = ?;",
-                {row.disciplineId, row.groupId}
-            );
-        } else {
-            m_db->executeSafe("DELETE FROM LOAD WHERE discipline_id = ? AND group_id = ?;",
-                              {row.disciplineId, row.groupId});
-            m_db->executeSafe(
-                "INSERT INTO LOAD (lecturer_id, group_id, discipline_id, hours_id) "
-                "VALUES (?, ?, ?, ?);",
-                {lecturerId, row.groupId, row.disciplineId, row.hoursId}
-            );
-            ok = true;
-        }
-
-        row.lecturerId = lecturerId;
-        row.lecturerName = (lecturerId == 0) ? "" : lecturerName;
-        emit dataChanged(index, index);
-        return true;
-    }
+    Q_UNUSED(index);
+    Q_UNUSED(value);
+    Q_UNUSED(role);
     return false;
 }
 

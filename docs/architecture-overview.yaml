@@ -1,0 +1,34 @@
+id: architecture-overview
+version: 1.0.0
+title: Обзор архитектуры
+description: Архитектурное описание DDD-слоёв приложения LoadDistributor.
+variables:
+  - name: document_scope
+    required: false
+    default: текущая реализация
+    description: Границы обзора.
+  - name: domain_owner
+    required: true
+    description: Ответственный за предметную область.
+  - name: integration_boundary
+    required: false
+    default: локальная SQLite-база и PLX-парсер
+    description: Граница интеграции.
+template: |
+  # Архитектура LoadDistributor
+
+  Обзор: {{ document_scope }}. Владелец предметной области: {{ domain_owner }}.
+
+  ## Слои и модули
+  - инфраструктура: `db_module` и `DbConnector`, единая точка доступа к SQLite;
+  - предметная область: справочники и `load_management`, модели потоков,
+    преподавателей, групп и нагрузки;
+  - представление: Qt Widgets, `MainWindow`, MDI-окна и
+    `LoadDistributorModel`;
+  - интеграция: `plx_parser`, граница «{{ integration_boundary }}».
+
+  ## Поток данных
+  Пользователь изменяет модель Qt, модель вызывает безопасные операции
+  `DbConnector`, а представление обновляется через `refresh()`. Схема создаётся
+  при инициализации singleton-коннектора. Новые функции должны сохранять
+  направление зависимостей и не обращаться к SQLite напрямую из виджетов.

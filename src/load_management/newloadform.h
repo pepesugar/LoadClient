@@ -6,6 +6,7 @@
 #include <QTableWidget>
 #include <QPushButton>
 #include <QVBoxLayout>
+#include <QHBoxLayout>
 #include <QLabel>
 #include "dbconnector.h"
 
@@ -27,6 +28,7 @@ private:
     QTableWidget *hoursTable;
     QPushButton *addGroupBtn;
     QPushButton *saveBtn;
+    QPushButton *cancelBtn;
 
     void loadData();
 };

@@ -1,0 +1,32 @@
+id: doxygen-reference
+version: 1.0.0
+title: Шаблон Doxygen-комментариев
+description: Единый формат комментариев для публичного класса или метода.
+variables:
+  - name: symbol_name
+    required: true
+    description: Имя класса, метода или функции.
+  - name: symbol_kind
+    required: false
+    default: class
+    description: Вид символа.
+  - name: responsibility
+    required: true
+    description: Назначение символа.
+  - name: parameters
+    required: false
+    default: Нет
+    description: Параметры и их смысл.
+  - name: return_value
+    required: false
+    default: Не применимо
+    description: Возвращаемое значение.
+template: |
+  /**
+   * @brief {{ symbol_kind }} {{ symbol_name }}.
+   *
+   * {{ responsibility }}
+   * @param parameters {{ parameters }}
+   * @return {{ return_value }}
+   * @note Соблюдайте владение QObject и поток выполнения Qt при изменении API.
+   */

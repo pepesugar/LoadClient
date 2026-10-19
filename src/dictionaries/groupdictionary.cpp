@@ -21,7 +21,7 @@ void GroupDictionary::get()
         groupCourseMap[s["group_id"].toInt()][s["course"].toInt()] = s["number"].toInt();
     }
 
-    auto groups = conn->execute("SELECT g.group_id, g.name, lp.lp_year || ' (' || s.name || ')' as lp_info, g.count "
+    auto groups = conn->execute("SELECT g.group_id, g.name, lp.lp_year || ' (' || COALESCE(NULLIF(s.short_name, ''), s.name) || ')' as lp_info, g.count "
                                "FROM \"GROUP\" g "
                                "LEFT JOIN LEARNING_PLAN lp ON g.learning_plan_id = lp.lp_id "
                                "LEFT JOIN SPECIALISATION s ON lp.specialisation = s.specialisation_id;");
@@ -53,7 +53,7 @@ void GroupDictionary::get()
 void GroupDictionary::addData()
 {
     // 1. Получаем список учебных планов для выпадающего списка
-    auto plans = conn->execute("SELECT lp.lp_id, lp.lp_year || ' (' || s.name || ')' as info "
+    auto plans = conn->execute("SELECT lp.lp_id, lp.lp_year || ' (' || COALESCE(NULLIF(s.short_name, ''), s.name) || ')' as info "
                               "FROM LEARNING_PLAN lp "
                               "JOIN SPECIALISATION s ON lp.specialisation = s.specialisation_id;");
     
@@ -143,7 +143,7 @@ void GroupDictionary::editData()
     QVariant groupId = model.data(model.index(row, 0));
 
     // 1. Получаем список учебных планов
-    auto plans = conn->execute("SELECT lp.lp_id, lp.lp_year || ' (' || s.name || ')' as info "
+    auto plans = conn->execute("SELECT lp.lp_id, lp.lp_year || ' (' || COALESCE(NULLIF(s.short_name, ''), s.name) || ')' as info "
                               "FROM LEARNING_PLAN lp "
                               "JOIN SPECIALISATION s ON lp.specialisation = s.specialisation_id;");
     

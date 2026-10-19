@@ -4,6 +4,7 @@
 // Создаём форму импорта нагрузки: план, дисциплина, группы и значения часов.
 NewLoadForm::NewLoadForm(QWidget *parent) : QDialog(parent) {
     setWindowTitle("Создание нагрузки");
+    setModal(true);
     QVBoxLayout *mainLayout = new QVBoxLayout(this);
 
     lecturerCombo = new QComboBox();
@@ -17,6 +18,7 @@ NewLoadForm::NewLoadForm(QWidget *parent) : QDialog(parent) {
     
     addGroupBtn = new QPushButton("Добавить группу");
     saveBtn = new QPushButton("Сохранить");
+    cancelBtn = new QPushButton("Отмена");
 
     mainLayout->addWidget(new QLabel("Преподаватель:"));
     mainLayout->addWidget(lecturerCombo);
@@ -27,13 +29,20 @@ NewLoadForm::NewLoadForm(QWidget *parent) : QDialog(parent) {
     mainLayout->addWidget(addGroupBtn);
     mainLayout->addWidget(new QLabel("Часы:"));
     mainLayout->addWidget(hoursTable);
-    mainLayout->addWidget(saveBtn);
+    auto *buttonsLayout = new QHBoxLayout();
+    buttonsLayout->addStretch();
+    buttonsLayout->addWidget(saveBtn);
+    buttonsLayout->addWidget(cancelBtn);
+    mainLayout->addLayout(buttonsLayout);
 
     connect(addGroupBtn, &QPushButton::clicked, this, &NewLoadForm::addGroupRow);
     connect(saveBtn, &QPushButton::clicked, this, &NewLoadForm::saveLoad);
+    connect(cancelBtn, &QPushButton::clicked, this, &QDialog::reject);
 
     loadData();
     addGroupRow();
+    lecturerCombo->setFocus();
+    resize(560, 620);
 }
 
 void NewLoadForm::loadData() {
@@ -54,35 +63,33 @@ void NewLoadForm::addGroupRow() {
     QComboBox *groupCombo = new QComboBox();
     auto groups = conn->execute("SELECT group_id, name, learning_plan_id FROM \"GROUP\"");
     for(const auto &g : groups) {
-        groupCombo->addItem(g["name"].toString(), g["learning_plan_id"].toInt());
-        // Сохраняем реальный group_id в пользовательскую роль или отдельное свойство
+        groupCombo->addItem(g["name"].toString(), g["group_id"].toInt());
     }
     
     connect(groupCombo, &QComboBox::currentIndexChanged, this, [this](int index) {
         QComboBox* senderCombo = qobject_cast<QComboBox*>(sender());
         if (senderCombo) {
-            // Берем lpId из userData
-            int lpId = senderCombo->itemData(index).toInt();
-            updateDisciplineList(lpId);
-            
-            DbConnector* conn = DbConnector::instance();
-            auto res = conn->execute("SELECT group_id FROM \"GROUP\" WHERE name = ?", {senderCombo->currentText()});
-            if (!res.isEmpty()) {
-                senderCombo->setProperty("groupId", res[0]["group_id"].toInt());
+            const int groupId = senderCombo->itemData(index).toInt();
+            auto plan = DbConnector::instance()->execute(
+                "SELECT learning_plan_id FROM \"GROUP\" WHERE group_id = ?;", {groupId});
+            if (!plan.isEmpty()) {
+                updateDisciplineList(plan.first()["learning_plan_id"].toInt());
             }
+            senderCombo->setProperty("groupId", groupId);
         }
     });
 
     groupsLayout->addWidget(groupCombo);
     
     // Принудительно вызываем обновление для первой группы
-    int lpId = groupCombo->itemData(0).toInt();
-    updateDisciplineList(lpId);
-    
-    DbConnector* conn_init = DbConnector::instance();
-    auto res = conn_init->execute("SELECT group_id FROM \"GROUP\" WHERE name = ?", {groupCombo->currentText()});
-    if (!res.isEmpty()) {
-        groupCombo->setProperty("groupId", res[0]["group_id"].toInt());
+    if (groupCombo->count() > 0) {
+        const int groupId = groupCombo->itemData(0).toInt();
+        auto plan = DbConnector::instance()->execute(
+            "SELECT learning_plan_id FROM \"GROUP\" WHERE group_id = ?;", {groupId});
+        if (!plan.isEmpty()) {
+            updateDisciplineList(plan.first()["learning_plan_id"].toInt());
+        }
+        groupCombo->setProperty("groupId", groupId);
     }
 }
 
@@ -101,6 +108,14 @@ void NewLoadForm::updateDisciplineList(int lpId) {
 
 void NewLoadForm::saveLoad() {
     DbConnector* conn = DbConnector::instance();
+    if (lecturerCombo->currentData().toInt() <= 0 ||
+        disciplineCombo->currentData().toInt() <= 0 ||
+        groupsLayout->count() == 0) {
+        QMessageBox::warning(this, "Нагрузка",
+                             "Выберите преподавателя, занятие и хотя бы одну группу.");
+        return;
+    }
+
     conn->execute("BEGIN TRANSACTION;");
 
     double l = hoursTable->item(0, 0) ? hoursTable->item(0, 0)->text().toDouble() : 0;
@@ -115,6 +130,11 @@ void NewLoadForm::saveLoad() {
     for (int i = 0; i < groupsLayout->count(); ++i) {
         QComboBox *cb = qobject_cast<QComboBox*>(groupsLayout->itemAt(i)->widget());
         if (!cb) continue;
+        if (cb->property("groupId").toInt() <= 0) {
+            QMessageBox::warning(this, "Нагрузка", "Не удалось определить выбранную группу.");
+            conn->execute("ROLLBACK;");
+            return;
+        }
 
         if (!conn->executeSafe("INSERT INTO LOAD (lecturer_id, group_id, discipline_id, hours_id) VALUES (?, ?, ?, ?)",
                                {lecturerCombo->currentData(), cb->property("groupId"), disciplineCombo->currentData(), hoursId})) {

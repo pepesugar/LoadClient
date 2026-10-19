@@ -1,0 +1,37 @@
+id: installation-guide
+version: 1.0.0
+title: Руководство по установке LoadDistributor
+description: Пошаговая установка собранного приложения и проверка локальной SQLite-базы.
+variables:
+  - name: application_name
+    required: false
+    default: LoadDistributor
+    description: Отображаемое название приложения.
+  - name: package_file
+    required: true
+    description: Имя ZIP или NSIS-пакета.
+  - name: target_os
+    required: true
+    description: Поддерживаемая операционная система.
+  - name: qt_runtime
+    required: false
+    default: Qt 6 runtime
+    description: Версия или состав Qt runtime.
+template: |
+  # {{ application_name }}: установка
+
+  ## Требования
+  - Операционная система: {{ target_os }}.
+  - Пакет поставки: `{{ package_file }}`.
+  - Среда выполнения: {{ qt_runtime }}.
+
+  ## Установка
+  1. Распакуйте пакет или запустите установщик `{{ package_file }}`.
+  2. Запустите исполняемый файл {{ application_name }}.
+  3. При первом запуске приложение создаёт каталог базы в `Документы/nir6_client/`
+     и файл `client_data.db`.
+
+  ## Проверка
+  Убедитесь, что главное окно открывается, справочники доступны, а в журнале
+  отсутствуют ошибки подключения к SQLite. Перед обновлением сохраните резервную
+  копию `client_data.db`.
