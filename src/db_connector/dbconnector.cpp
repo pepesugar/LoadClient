@@ -199,7 +199,7 @@ void DbConnector::createSchema()
         "lesson_type_id INTEGER PRIMARY KEY AUTOINCREMENT, lesson_type_name TEXT NOT NULL UNIQUE);",
         "CREATE TABLE IF NOT EXISTS LOAD_STREAM ("
         "stream_id INTEGER PRIMARY KEY AUTOINCREMENT, learning_plan_id INTEGER, lecturer_id INTEGER, "
-        "name TEXT NOT NULL DEFAULT '', "
+        "name TEXT NOT NULL DEFAULT '', is_expanded INTEGER NOT NULL DEFAULT 0, "
         "FOREIGN KEY(learning_plan_id) REFERENCES LEARNING_PLAN(lp_id) ON DELETE RESTRICT, "
         "FOREIGN KEY(lecturer_id) REFERENCES LECTURER(lecturer_id) ON DELETE RESTRICT);",
         "CREATE TABLE IF NOT EXISTS LOAD_STREAM_DISCIPLINE ("
@@ -275,7 +275,8 @@ void DbConnector::createSchema()
 
     }
 
-    if (!addColumn("LOAD_STREAM", "lecturer_id", "INTEGER") ||
+    if (!addColumn("LOAD_STREAM", "is_expanded", "INTEGER NOT NULL DEFAULT 0") ||
+        !addColumn("LOAD_STREAM", "lecturer_id", "INTEGER") ||
         !addColumn("LOAD_STREAM", "name", "TEXT NOT NULL DEFAULT ''")) {
         qWarning() << "Ошибка миграции потоков";
         database.rollback();
@@ -376,6 +377,15 @@ bool DbConnector::deleteLectureStream(int streamId)
 {
     return streamId > 0 &&
            executeSafe("DELETE FROM LOAD_STREAM WHERE stream_id = ?;", {streamId});
+}
+
+// Переключаем поток между слитым представлением (0) и размножением на отдельные
+// строки-подлекции по группам (1). Состояние сохраняется в БД между сессиями.
+bool DbConnector::setStreamExpanded(int streamId, bool expanded)
+{
+    return streamId > 0 &&
+           executeSafe("UPDATE LOAD_STREAM SET is_expanded = ? WHERE stream_id = ?;",
+                       {expanded ? 1 : 0, streamId});
 }
 
 QList<QVariantMap> DbConnector::execute(QString query)

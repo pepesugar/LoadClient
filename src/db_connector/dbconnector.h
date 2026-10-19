@@ -33,6 +33,7 @@ public:
     int createLectureStream(int lecturerId, const QString &name,
                             const QList<int> &groupIds, const QList<int> &disciplineIds);
     bool deleteLectureStream(int streamId);
+    bool setStreamExpanded(int streamId, bool expanded);
     int getOrCreateHours(double lectures, double seminars, double labs, double tests, double consult, double exam,
                          double total = 0, double review = 0, double self_study = 0, double individualClasses = 0);
 };

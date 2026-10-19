@@ -73,10 +73,14 @@ private:
     QPushButton* clearFiltersButton;
     QPushButton* editSideButton;
     QPushButton* deleteSideButton;
+    QPushButton* splitStreamButton;
+    QPushButton* mergeStreamButton;
 
     void prepareTable();
     void updateCommandState();
     void clearFilters();
+    void splitStream();
+    void mergeStream();
     bool eventFilter(QObject *watched, QEvent *event) override;
 };
 
