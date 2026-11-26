@@ -1,12 +1,10 @@
-"""Агент документации LoadDistributor на OpenCode Console (Go).
+"""Агент документации LoadDistributor на OpenCode Console.
 
-Рендерер промптов — generate_prompts.py из библиотеки шаблонов
-(docs_prompts/), подключается на месте через sys.path: библиотека —
-источник истины и о том, ЧТО рендерить (templates/, registry.yaml,
-SYSTEM.md), и о том, КАК рендерить. Этот пакет — транспорт до модели
-и оркестрация пользовательского потока.
+Провайдер и ключ: из .env, при отсутствии — интерактивный ввод.
+Модель выбирается пользователем перед отправкой промпта.
 """
 
+import getpass
 import importlib
 import os
 import sys
@@ -17,14 +15,18 @@ import yaml
 from dotenv import load_dotenv
 from openai import OpenAI
 
-# Модель из списка тарифа Go (https://opencode.ai/console/go).
-# Дешёвая и с большим лимитом запросов в окне 5 часов — для проверки связи.
-DEFAULT_MODEL = "qwen3.8-flash"
+# --- Конфигурация провайдеров ---
+# Провайдер -> base URL. Подписка Go требует "/go/" в пути
+# и заголовок x-opencode-session; pay-as-you-go — обычный путь
+# и оплата с кредитного баланса.
+PROVIDER_BASE_URLS = {
+    "go": "https://opencode.ai/inference/go/openai/v1",
+    "payg": "https://opencode.ai/inference/openai/v1",
+}
 
-# OpenAI-совместимый эндпоинт ПОДПИСКИ Go.
-# Важно: без "/go/" в пути запросы ушли бы на pay-as-you-go
-# и оплачивались с кредитного баланса вместо подписки.
-GO_BASE_URL = "https://opencode.ai/inference/go/openai/v1"
+# Дефолты, если в .env ничего не указано и пользователь не ввёл сам.
+DEFAULT_PROVIDER = "go"
+DEFAULT_MODEL = "qwen3.8-flash"
 
 
 def _library_root() -> Path:
@@ -32,7 +34,6 @@ def _library_root() -> Path:
 
     Восходим от каталога этого файла вверх по дереву, а не используем
     жёсткий индекс родителей — так пакет не сломается при переносе.
-    От этого каталога же ищем generate_prompts.py и templates/.
     """
     current = Path(__file__).resolve().parent
     for candidate in current.parents:
@@ -47,12 +48,9 @@ def _library_root() -> Path:
 def _load_generator():
     """Подключает generate_prompts.py из библиотеки как модуль.
 
-    Используется sys.path-трюк: генератор лежит вне uv-пакета и его
-    нельзя импортировать иначе. Хак осознанно принят как часть дизайна:
-    рендерер живёт в библиотеке и используется "на месте", чтобы не
-    плодить вторую копию логики. Имя модуля generate_prompts уникально,
-    конфликтов импорта не ожидается. Сам файл защищён
-    `if __name__ == "__main__"`, поэтому импорт ничего не выполняет.
+    sys.path-трюк осознан: рендерер — часть библиотеки и используется
+    "на месте", без копирования логики. Имя модуля уникально, файл
+    защищён `if __name__ == "__main__"`, импорт ничего не выполняет.
     """
     root = _library_root()
     if not (root / "generate_prompts.py").exists():
@@ -78,44 +76,102 @@ def load_system_prompt() -> str:
     return path.read_text(encoding="utf-8")
 
 
-def make_client() -> OpenAI:
-    """Собирает клиент OpenAI под подписку OpenCode Go.
+def ensure_credentials() -> tuple[str, str]:
+    """Возвращает (ключ, провайдер), досыпая недостающее из ввода.
 
-    Кроссплатформенный автоподхват ключа:
-    load_dotenv() ищет .env, поднимаясь от текущего каталога вверх,
-    и вливает переменные в os.environ. Работает одинаково на
-    Windows/Linux/macOS и не зависит от версии uv.
-    По умолчанию уже существующие переменные окружения НЕ
-    перезаписываются — приоритет у реального окружения, а не у файла.
+    Приоритет: переменные окружения (.env) -> интерактивный ввод.
+    Введённые значения сохраняются в os.environ до конца запуска.
+    Ключ запрашивается через getpass — не отображается на экране
+    и не остаётся в истории консоли.
     """
     load_dotenv()
 
-    key = os.environ.get("OPENCODE_API_KEY")
+    key = os.environ.get("OPENCODE_API_KEY", "").strip()
     if not key:
-        raise RuntimeError(
-            "OPENCODE_API_KEY не задан. Положите ключ в файл .env "
-            "в корне проекта (docs_prompts/autoscript) в формате:\n"
-            "  OPENCODE_API_KEY=oc_sk_..."
+        key = getpass.getpass("OpenCode API key (ввод скрыт): ").strip()
+        if not key:
+            raise RuntimeError("Ключ не введён — работа прервана.")
+        os.environ["OPENCODE_API_KEY"] = key
+
+    provider = os.environ.get("OPENCODE_PROVIDER", "").strip()
+    if not provider:
+        print("Провайдер ключа:")
+        for index, name in enumerate(sorted(PROVIDER_BASE_URLS), start=1):
+            print(f"  {index}. {name}")
+        answer = input("Номер или имя провайдера [1]: ").strip().lower()
+        names = sorted(PROVIDER_BASE_URLS)
+        if answer.isdigit() and 1 <= int(answer) <= len(names):
+            provider = names[int(answer) - 1]
+        elif answer in PROVIDER_BASE_URLS:
+            provider = answer
+        else:
+            provider = names[0]  # пустой/неверный ввод -> первый в меню
+        os.environ["OPENCODE_PROVIDER"] = provider
+
+    return key, provider
+
+
+def make_client(api_key: str, provider: str) -> OpenAI:
+    """Собирает клиент под выбранный провайдер.
+
+    Провайдер валидируется по PROVIDER_BASE_URLS: в клиент может
+    попасть только адрес из внутреннего словаря — ключ не утечёт
+    в посторонний URL из-за опечатки в .env.
+    """
+    base_url = PROVIDER_BASE_URLS.get(provider)
+    if base_url is None:
+        raise ValueError(
+            f"Неизвестный провайдер: {provider!r}. "
+            f"Доступны: {', '.join(sorted(PROVIDER_BASE_URLS))}."
         )
 
     return OpenAI(
-        api_key=key,
-        base_url=GO_BASE_URL,
+        api_key=api_key,
+        base_url=base_url,
         default_headers={
-            # Go ТРЕБУЕТ session ID в каждом запросе: без него подписка
-            # не применяется. ID должен быть стабильным в рамках одного
-            # диалога/процесса — здесь он создаётся один раз на процесс.
+            # Обязателен только для Go; для pay-as-you-go безвреден.
+            # Стабильный ID на процесс для переиспользования prompt cache.
             "x-opencode-session": f"ses_{uuid.uuid4()}"
         },
     )
+
+
+def choose_model(client: OpenAI) -> str:
+    """Выбор модели перед отправкой: серверный список или ввод руками.
+
+    Меню строится из живого списка endpoint'а (/models). Если сервер
+    недоступен или эндпоинт не отвечает, деградируем до ручного ввода
+    и дефолта, а не роняем сессию.
+    """
+    model_ids: list[str] = []
+    try:
+        for item in client.models.list():
+            model_ids.append(item.id)
+    except Exception as error:  # noqa: BLE001 — любая сетевая ошибка не фатальна
+        print(f"Список моделей недоступен ({error.__class__.__name__}).")
+
+    print("\nМодель для отправки:")
+    if model_ids:
+        for index, name in enumerate(model_ids, start=1):
+            print(f"  {index}. {name}")
+    print(f"  Enter — по умолчанию ({DEFAULT_MODEL}); m — ввести id вручную")
+
+    answer = input("Номер модели или m: ").strip().lower()
+    if answer == "m":
+        manual = input("Идентификатор модели: ").strip()
+        if manual:
+            return manual
+        return DEFAULT_MODEL
+    if answer.isdigit() and model_ids and 1 <= int(answer) <= len(model_ids):
+        return model_ids[int(answer) - 1]
+    return DEFAULT_MODEL
 
 
 def render_prompt(gen, root: Path) -> str | None:
     """Диалог выбора шаблона и параметров через примитивы генератора.
 
     Логика рендеринга не копируется: menu/ввод/подстановка вызываются
-    из generate_prompts.py. Возвращает готовый текст промпта или None,
-    если пользователь вышел (Q).
+    из generate_prompts.py. Возвращает текст промпта или None (Q).
     """
     paths = sorted((root / "templates").glob("*.yaml"))
     if not paths:
@@ -130,10 +186,9 @@ def render_prompt(gen, root: Path) -> str | None:
 def maybe_save(prompt_text: str) -> None:
     """Опциональная запись промпта в файл (наследие команды W генератора).
 
-    Готовый промпт в любом случае уйдёт модели — это рабочий документ
-    агента; запись нужна, чтобы оставить артефакт в ../docs.
+    Готовый промпт в любом случае уйдёт модели; запись — артефакт в ../docs.
     """
-    action = input("\nW — записать в файл, Enter — отправить модели: ").strip().lower()
+    action = input("\nW — записать в файл, Enter — выбрать модель: ").strip().lower()
     if action != "w":
         return
     destination = Path(input("Путь к выходному файлу: ").strip()).expanduser()
@@ -143,9 +198,10 @@ def maybe_save(prompt_text: str) -> None:
 
 
 def main() -> int:
-    """Поток: рендер промпта из шаблона -> показ -> отправка модели -> ответ."""
+    """Рендер промпта -> выбор модели -> отправка -> ответ -> выход."""
     gen = _load_generator()
-    client = make_client()
+    api_key, provider = ensure_credentials()
+    client = make_client(api_key, provider)
     system_prompt = load_system_prompt()
 
     prompt_text = render_prompt(gen, _library_root())
@@ -155,8 +211,10 @@ def main() -> int:
     print("\n" + prompt_text)
     maybe_save(prompt_text)
 
+    model = choose_model(client)
+
     resp = client.chat.completions.create(
-        model=DEFAULT_MODEL,
+        model=model,
         messages=[
             # Системное сообщение задаёт роль и правила агента (SYSTEM.md);
             # отрендеренный шаблон — задача пользователя.
@@ -172,7 +230,7 @@ def main() -> int:
 if __name__ == "__main__":
     try:
         raise SystemExit(main())
-    # Тот же набор исключений, что у генератора: падение рендера даёт
+    # Тот же набор исключений, что у генератора: падение даёт
     # одну строку диагностики вместо стектрейса.
     except (OSError, ValueError, KeyError, yaml.YAMLError) as error:
         print(f"Ошибка: {error}", file=sys.stderr)
