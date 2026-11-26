@@ -15,10 +15,8 @@ import yaml
 from dotenv import load_dotenv
 from openai import OpenAI
 
-# --- Конфигурация провайдеров ---
-# Провайдер -> base URL. Подписка Go требует "/go/" в пути
-# и заголовок x-opencode-session; pay-as-you-go — обычный путь
-# и оплата с кредитного баланса.
+# Go - подписка
+# Payg - списание денег
 PROVIDER_BASE_URLS = {
     "go": "https://opencode.ai/inference/go/openai/v1",
     "payg": "https://opencode.ai/inference/openai/v1",
@@ -129,8 +127,7 @@ def make_client(api_key: str, provider: str) -> OpenAI:
         api_key=api_key,
         base_url=base_url,
         default_headers={
-            # Обязателен только для Go; для pay-as-you-go безвреден.
-            # Стабильный ID на процесс для переиспользования prompt cache.
+            # Обязателен только для Go; для pay-as-you-go безвреден
             "x-opencode-session": f"ses_{uuid.uuid4()}"
         },
     )
@@ -230,8 +227,6 @@ def main() -> int:
 if __name__ == "__main__":
     try:
         raise SystemExit(main())
-    # Тот же набор исключений, что у генератора: падение даёт
-    # одну строку диагностики вместо стектрейса.
     except (OSError, ValueError, KeyError, yaml.YAMLError) as error:
         print(f"Ошибка: {error}", file=sys.stderr)
         raise SystemExit(1) from error
