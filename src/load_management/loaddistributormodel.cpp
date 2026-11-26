@@ -1,4 +1,6 @@
 #include "loaddistributormodel.h"
+#include <QFont>
+#include <QBrush>
 
 // Инициализируем подключение к БД и русские заголовки колонок модели.
 LoadDistributorModel::LoadDistributorModel(QObject *parent)
@@ -51,6 +53,21 @@ QVariant LoadDistributorModel::data(const QModelIndex &index, int role) const
             case 11: return row.lecturerName.isEmpty() ? "—" : row.lecturerName;
         }
     }
+    // Слитая строка потока выделяется полужирным шрифтом, строка-подлекция —
+    // лёгким оттенком фона; обе получают подсказку о составе потока.
+    if (row.streamId > 0 && role == Qt::FontRole && !row.isExpanded) {
+        QFont font;
+        font.setBold(true);
+        return font;
+    }
+    if (row.streamId > 0 && role == Qt::BackgroundRole) {
+        return QBrush(row.isExpanded ? QColor(0xEF, 0xF4, 0xFF) : QColor(0xDC, 0xE9, 0xFB));
+    }
+    if (row.streamId > 0 && role == Qt::ToolTipRole) {
+        return row.isExpanded
+            ? QString("Подлекция потока: дисциплина и преподаватель общие на весь поток.")
+            : QString("Лекционный поток. Группы: %1").arg(row.groupName);
+    }
     return QVariant();
 }
 
@@ -62,37 +79,9 @@ Qt::ItemFlags LoadDistributorModel::flags(const QModelIndex &index) const
 
 bool LoadDistributorModel::setData(const QModelIndex &index, const QVariant &value, int role)
 {
-    if (index.isValid() && role == Qt::EditRole && index.column() == 9) {
-        QList<QVariant> list = value.toList();
-        if (list.size() < 2) return false;
-
-        int lecturerId = list[0].toInt();
-        QString lecturerName = list[1].toString();
-
-        LoadRow &row = m_data[index.row()];
-        
-        bool ok;
-        if (lecturerId == 0) {
-            ok = m_db->executeSafe(
-                "DELETE FROM LOAD WHERE discipline_id = ? AND group_id = ?;",
-                {row.disciplineId, row.groupId}
-            );
-        } else {
-            m_db->executeSafe("DELETE FROM LOAD WHERE discipline_id = ? AND group_id = ?;",
-                              {row.disciplineId, row.groupId});
-            m_db->executeSafe(
-                "INSERT INTO LOAD (lecturer_id, group_id, discipline_id, hours_id) "
-                "VALUES (?, ?, ?, ?);",
-                {lecturerId, row.groupId, row.disciplineId, row.hoursId}
-            );
-            ok = true;
-        }
-
-        row.lecturerId = lecturerId;
-        row.lecturerName = (lecturerId == 0) ? "" : lecturerName;
-        emit dataChanged(index, index);
-        return true;
-    }
+    Q_UNUSED(index);
+    Q_UNUSED(value);
+    Q_UNUSED(role);
     return false;
 }
 
@@ -102,7 +91,8 @@ void LoadDistributorModel::refresh()
     m_data.clear();
 
     QString query =
-        "SELECT 0 AS stream_id, d.discipline_id, d.discipline_name, dep.institute, d.course, d.semester, "
+        "SELECT 0 AS stream_id, 0 AS is_expanded, 0 AS stream_group_count, "
+        "d.discipline_id, d.discipline_name, dep.institute, d.course, d.semester, "
         "g.group_id, g.name as group_name, h.hours_id, h.lectures, h.seminars, h.labs, h.tests, h.consult, h.exam, "
         "(h.lectures + h.seminars + h.labs + h.tests + h.consult + h.exam) as total_hours, "
         "l.lecturer_id, u.surname || ' ' || u.name || ' ' || IFNULL(u.third_name, '') as lecturer_fio "
@@ -120,27 +110,53 @@ void LoadDistributorModel::refresh()
         "JOIN LOAD_STREAM_DISCIPLINE lsd ON lsd.stream_id = lsg.stream_id "
         "WHERE lsg.group_id = g.group_id AND lsd.discipline_id = d.discipline_id) "
         "GROUP BY d.discipline_id, g.group_id "
+        // Слитый поток (is_expanded = 0): одна строка на поток и дисциплину,
+        // все группы перечисляются в колонке «Группа» через запятую.
         "UNION ALL "
-        "SELECT ls.stream_id, d.discipline_id, "
+        "SELECT ls.stream_id, ls.is_expanded, COUNT(DISTINCT g.group_id) AS stream_group_count, "
+        "d.discipline_id, "
         "CASE WHEN ls.name <> '' THEN ls.name || ' / ' || d.discipline_name ELSE d.discipline_name END, "
-        "dep.institute, d.course, d.semester, g.group_id, g.name, h.hours_id, "
-        "(h.lectures * (SELECT COUNT(DISTINCT glp.learning_plan_id) "
-        "FROM LOAD_STREAM_GROUP slsg JOIN \"GROUP\" glp ON glp.group_id = slsg.group_id "
-        "WHERE slsg.stream_id = ls.stream_id)) AS lectures, "
+        "dep.institute, d.course, d.semester, "
+        "0 AS group_id, GROUP_CONCAT(g.name, ', ') AS group_name, h.hours_id, "
+        "(h.lectures * COUNT(DISTINCT g.group_id)) AS lectures, "
         "0 AS seminars, 0 AS labs, 0 AS tests, 0 AS consult, 0 AS exam, "
-        "(h.lectures * (SELECT COUNT(DISTINCT glp.learning_plan_id) "
-        "FROM LOAD_STREAM_GROUP slsg JOIN \"GROUP\" glp ON glp.group_id = slsg.group_id "
-        "WHERE slsg.stream_id = ls.stream_id)) AS total_hours, "
+        "(h.lectures * COUNT(DISTINCT g.group_id)) AS total_hours, "
         "ls.lecturer_id, u.surname || ' ' || u.name || ' ' || IFNULL(u.third_name, '') "
         "FROM LOAD_STREAM ls "
         "JOIN LOAD_STREAM_GROUP lsg ON lsg.stream_id = ls.stream_id "
+        "JOIN \"GROUP\" g ON g.group_id = lsg.group_id "
         "JOIN LOAD_STREAM_DISCIPLINE lsd ON lsd.stream_id = ls.stream_id "
         "JOIN DISCIPLINE d ON d.discipline_id = lsd.discipline_id "
         "JOIN HOURS h ON d.hours = h.hours_id "
         "LEFT JOIN DEPARTMENT dep ON d.department_id = dep.department_id "
         "LEFT JOIN LECTURER lec ON lec.lecturer_id = ls.lecturer_id "
         "LEFT JOIN USER u ON u.user_id = lec.user_id "
+        "WHERE ls.is_expanded = 0 "
+        "GROUP BY ls.stream_id, d.discipline_id "
+        // Размноженный поток (is_expanded = 1): отдельная строка-подлекция на каждую
+        // группу потока с полными лекционными часами дисциплины у каждой группы.
+        "UNION ALL "
+        "SELECT ls.stream_id, ls.is_expanded, "
+        "(SELECT COUNT(DISTINCT g2.group_id) FROM LOAD_STREAM_GROUP g2 "
+        "WHERE g2.stream_id = ls.stream_id) AS stream_group_count, "
+        "d.discipline_id, "
+        "CASE WHEN ls.name <> '' THEN ls.name || ' / ' || d.discipline_name ELSE d.discipline_name END, "
+        "dep.institute, d.course, d.semester, "
+        "g.group_id, g.name AS group_name, h.hours_id, "
+        "h.lectures AS lectures, "
+        "0 AS seminars, 0 AS labs, 0 AS tests, 0 AS consult, 0 AS exam, "
+        "h.lectures AS total_hours, "
+        "ls.lecturer_id, u.surname || ' ' || u.name || ' ' || IFNULL(u.third_name, '') "
+        "FROM LOAD_STREAM ls "
+        "JOIN LOAD_STREAM_GROUP lsg ON lsg.stream_id = ls.stream_id "
         "JOIN \"GROUP\" g ON g.group_id = lsg.group_id "
+        "JOIN LOAD_STREAM_DISCIPLINE lsd ON lsd.stream_id = ls.stream_id "
+        "JOIN DISCIPLINE d ON d.discipline_id = lsd.discipline_id "
+        "JOIN HOURS h ON d.hours = h.hours_id "
+        "LEFT JOIN DEPARTMENT dep ON d.department_id = dep.department_id "
+        "LEFT JOIN LECTURER lec ON lec.lecturer_id = ls.lecturer_id "
+        "LEFT JOIN USER u ON u.user_id = lec.user_id "
+        "WHERE ls.is_expanded = 1 "
         "GROUP BY ls.stream_id, d.discipline_id, g.group_id";
 
     auto results = m_db->execute(query);
@@ -148,6 +164,8 @@ void LoadDistributorModel::refresh()
     for (const auto& res : results) {
         LoadRow row;
         row.streamId = res["stream_id"].toInt();
+        row.isExpanded = res["is_expanded"].toInt() == 1;
+        row.streamGroupCount = res["stream_group_count"].toInt();
         row.disciplineId = res["discipline_id"].toInt();
         row.groupId = res["group_id"].toInt();
         row.hoursId = res["hours_id"].toInt();

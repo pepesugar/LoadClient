@@ -5,7 +5,7 @@
 #include <QFileDialog>
 #include <QTextStream>
 
-// Настраиваем общий UI справочника, модель-фильтр и команды боковой панели.
+// Настраиваем общий UI справочника, модель-фильтр и команды окна.
 BaseDictionary::BaseDictionary(QString windowName)
 {
     conn = DbConnector::instance();
@@ -16,15 +16,13 @@ BaseDictionary::BaseDictionary(QString windowName)
     proxyModel = new DictionaryFilterProxy(this);
     proxyModel->setFilterCaseSensitivity(Qt::CaseInsensitive);
 
-    sidePanelButtons = new QWidget();
-    auto* sideLayout = new QVBoxLayout(sidePanelButtons);
-    sideLayout->setAlignment(Qt::AlignTop);
+    sidePanelButtons = new QWidget(this);
 
-    auto* addButton = new QPushButton("Добавить запись", sidePanelButtons);
-    auto* exportButton = new QPushButton("Экспорт в CSV", sidePanelButtons); // Новая кнопка
-    refreshSideButton = new QPushButton("Обновить", sidePanelButtons);
-    editSideButton = new QPushButton("Редактировать", sidePanelButtons);
-    deleteSideButton = new QPushButton("Удалить", sidePanelButtons);
+    auto* addButton = new QPushButton("Добавить запись", container);
+    auto* exportButton = new QPushButton("Экспорт в CSV", container);
+    refreshSideButton = new QPushButton("Обновить", container);
+    editSideButton = new QPushButton("Редактировать", container);
+    deleteSideButton = new QPushButton("Удалить", container);
 
     editSideButton->setEnabled(false);
     deleteSideButton->setEnabled(false);
@@ -35,14 +33,18 @@ BaseDictionary::BaseDictionary(QString windowName)
     connect(deleteSideButton, &QPushButton::clicked, this, &BaseDictionary::removeData);
     connect(exportButton, &QPushButton::clicked, this, &BaseDictionary::exportToCSV); // Коннект экспорта
 
-    sideLayout->addWidget(addButton);
-    sideLayout->addWidget(exportButton); // Добавление кнопки в layout
-    sideLayout->addWidget(refreshSideButton);
-    sideLayout->addWidget(editSideButton);
-    sideLayout->addWidget(deleteSideButton);
-
-
     container->setLayout(mainLayout);
+    commandLayout = new QHBoxLayout();
+    commandLayout->setContentsMargins(5, 5, 5, 0);
+    commandLayout->setSpacing(5);
+    mainLayout->addLayout(commandLayout);
+    commandLayout->addWidget(addButton);
+    commandLayout->addWidget(editSideButton);
+    commandLayout->addWidget(deleteSideButton);
+    commandLayout->addWidget(refreshSideButton);
+    commandLayout->addWidget(exportButton);
+    commandLayout->addStretch();
+
     filterLayout = new QHBoxLayout();
     filterLayout->setSpacing(5);
     filterLayout->setContentsMargins(5, 5, 5, 5);
@@ -58,6 +60,9 @@ void BaseDictionary::prepareTable()
     table->setEditTriggers(QAbstractItemView::NoEditTriggers);
     table->setSelectionMode(QAbstractItemView::ExtendedSelection);
     table->setSelectionBehavior(QAbstractItemView::SelectRows);
+    table->setAlternatingRowColors(true);
+    table->setTabKeyNavigation(false);
+    table->installEventFilter(this);
     table->horizontalHeader()->setSectionResizeMode(QHeaderView::Interactive);
     table->horizontalHeader()->setStretchLastSection(true);
     table->resizeColumnsToContents();
@@ -65,30 +70,51 @@ void BaseDictionary::prepareTable()
 
     QLayoutItem *child;
     while ((child = filterLayout->takeAt(0)) != nullptr) {
-        delete child->widget();
+        if (child->widget()) {
+            child->widget()->deleteLater();
+        }
         delete child;
     }
+    filterInputs.clear();
 
     for (int i = 0; i < model.columnCount(); ++i) {
         QLineEdit* edit = new QLineEdit(this);
         edit->setPlaceholderText(model.headerData(i, Qt::Horizontal).toString());
         edit->setToolTip("Фильтр для: " + edit->placeholderText());
+        edit->setClearButtonEnabled(true);
+        filterInputs.append(edit);
         
         connect(edit, &QLineEdit::textChanged, this, [this, i](const QString &text) {
             proxyModel->setColumnFilter(i, text);
+            bool hasFilters = false;
+            for (const QLineEdit *input : std::as_const(filterInputs)) {
+                hasFilters = hasFilters || !input->text().isEmpty();
+            }
+            clearFiltersButton->setEnabled(hasFilters);
         });
         
         filterLayout->addWidget(edit);
     }
 
+    clearFiltersButton = new QPushButton("Очистить фильтры", this);
+    clearFiltersButton->setEnabled(false);
+    clearFiltersButton->setToolTip("Очистить все фильтры");
+    connect(clearFiltersButton, &QPushButton::clicked, this, &BaseDictionary::clearFilters);
+    filterLayout->addWidget(clearFiltersButton);
+
     table->setContextMenuPolicy(Qt::CustomContextMenu);
     connect(table, &QTableView::customContextMenuRequested, this, &BaseDictionary::showContextMenu);
+    connect(table, &QTableView::doubleClicked, this, [this](const QModelIndex &index) {
+        if (index.isValid()) {
+            table->setCurrentIndex(index);
+            editData();
+        }
+    });
 
     connect(table->selectionModel(), &QItemSelectionModel::selectionChanged, this, [this]() {
-        bool selected = table->selectionModel()->hasSelection();
-        editSideButton->setEnabled(selected);
-        deleteSideButton->setEnabled(selected);
+        updateCommandState();
     });
+    updateCommandState();
 }
 
 QModelIndex BaseDictionary::currentSourceIndex() const
@@ -101,6 +127,52 @@ QModelIndex BaseDictionary::currentSourceIndex() const
 void BaseDictionary::removeData()
 {
     removeSelectedData();
+}
+
+void BaseDictionary::updateCommandState()
+{
+    if (!table || !table->selectionModel()) return;
+
+    const int selectedRows = table->selectionModel()->selectedRows().size();
+    editSideButton->setEnabled(selectedRows == 1);
+    deleteSideButton->setEnabled(selectedRows > 0);
+}
+
+void BaseDictionary::clearFilters()
+{
+    for (QLineEdit *input : std::as_const(filterInputs)) {
+        input->clear();
+    }
+}
+
+bool BaseDictionary::eventFilter(QObject *watched, QEvent *event)
+{
+    if (watched == table && event->type() == QEvent::KeyPress) {
+        auto *keyEvent = static_cast<QKeyEvent *>(event);
+        const bool hasSelection = table->selectionModel() && table->selectionModel()->hasSelection();
+
+        if (keyEvent->key() == Qt::Key_Return || keyEvent->key() == Qt::Key_Enter ||
+            keyEvent->key() == Qt::Key_F2) {
+            if (hasSelection && table->selectionModel()->selectedRows().size() == 1) {
+                editData();
+                return true;
+            }
+        } else if (keyEvent->key() == Qt::Key_Delete) {
+            if (hasSelection) {
+                removeData();
+                return true;
+            }
+        } else if (keyEvent->key() == Qt::Key_F &&
+                   keyEvent->modifiers().testFlag(Qt::ControlModifier)) {
+            if (!filterInputs.isEmpty()) {
+                filterInputs.first()->setFocus();
+                filterInputs.first()->selectAll();
+                return true;
+            }
+        }
+    }
+
+    return QMdiSubWindow::eventFilter(watched, event);
 }
 
 void BaseDictionary::removeSelectedData(QString confirmMessage)
@@ -150,6 +222,9 @@ void BaseDictionary::showContextMenu(const QPoint &pos)
     auto *editAction = menu.addAction("Редактировать");
     auto *deleteAction = menu.addAction("Удалить");
     auto *exportAction = menu.addAction("Экспорт в CSV");
+
+    editAction->setEnabled(table->selectionModel()->selectedRows().size() == 1);
+    deleteAction->setEnabled(table->selectionModel()->hasSelection());
 
     connect(refreshAction, &QAction::triggered, this, &BaseDictionary::get);
     connect(editAction, &QAction::triggered, this, &BaseDictionary::editData);

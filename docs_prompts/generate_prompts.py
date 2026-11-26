@@ -119,7 +119,7 @@ def check_cases(template_dir: Path, test_dir: Path) -> int:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     root = Path(__file__).resolve().parent
-    default_dir = root.parent / "docs"
+    default_dir = root / "templates"
     parser.add_argument("--templates-dir", type=Path, default=default_dir)
     parser.add_argument("--check", action="store_true", help="run YAML test cases")
     parser.add_argument("--tests-dir", type=Path, default=root / "tests")

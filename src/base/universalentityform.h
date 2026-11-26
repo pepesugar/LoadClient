@@ -3,13 +3,18 @@
 
 #include <QDialog>
 #include <QFormLayout>
+#include <QHBoxLayout>
 #include <QLineEdit>
 #include <QSpinBox>
 #include <QDoubleSpinBox>
 #include <QComboBox>
 #include <QDialogButtonBox>
+#include <functional>
 
 enum class FieldType { Text, Int, Double, List, Password };
+
+using ListOptionsLoader = std::function<void(QStringList &, QList<QVariant> &)>;
+using ListOptionCreator = std::function<bool()>;
 
 struct FieldInfo {
     QString label;
@@ -17,6 +22,8 @@ struct FieldInfo {
     QStringList options = {}; // Для ComboBox
     QList<QVariant> optionIds = {}; // Скрытые ID для ComboBox
     QVariant initialValue = QVariant(); 
+    ListOptionsLoader reloadOptions = {};
+    ListOptionCreator createOption = {};
 };
 
 // Универсальный диалог ввода полей, используемый для добавления и редактирования сущностей.

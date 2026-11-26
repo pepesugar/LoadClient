@@ -46,46 +46,53 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent)
     additionsMenu->addAction("Добавить физическое лицо", this, SLOT(addHumanButton()));
     menuBar->addMenu(additionsMenu);
 
-    // Меню справочников
+    // Справочники сгруппированы по предметной области; внутри групп пункты идут по алфавиту.
     auto dictionariesMenu = new QMenu("Справочники");
-    dictionariesMenu->addAction("Должности", this, [this]() {
+    auto peopleMenu = dictionariesMenu->addMenu("Люди и роли");
+    peopleMenu->addAction("Должности", this, [this]() {
         this->dictButton<PostLoadDictionary>("Справочник должностей");
     });
-    dictionariesMenu->addAction("Условия трудоустройства", this, [this]() {
-        this->dictButton<WorkConditionsDictionary>("Справочник условий трудоустройства");
-    });
-    dictionariesMenu->addAction("Кафедры", this, [this]() {
-        this->dictButton<DepartmentsDictionary>("Справочник кафедр");
-    });
-    dictionariesMenu->addAction("Группы", this, [this]() {
-        this->dictButton<GroupDictionary>("Справочник групп");
-    });
-    dictionariesMenu->addAction("Ученые степени", this, [this]() {
-        this->dictButton<PowerDictionary>("Справочник ученых степеней");
-    });
-    dictionariesMenu->addAction("Ученые звания", this, [this]() {
-        this->dictButton<TitleDictionary>("Справочник ученых званий");
-    });
-    dictionariesMenu->addAction("Источники финансирования", this, [this]() {
-        this->dictButton<FinancingSourcesDictionary>("Справочник источников финансирования");
-    });
-    dictionariesMenu->addAction("Учебные планы", this, [this]() {
-        this->dictButton<LearningPlanDictionary>("Справочник учебных планов");
-    });
-    dictionariesMenu->addAction("Направления подготовки", this, [this]() {
-        this->dictButton<SpecializationDictionary>("Справочник направлений подготовки");
-    });
-    dictionariesMenu->addAction("Физические лица", this, [this]() {
-        this->dictButton<UserDictionary>("Справочник физических лиц");
-    });
-    dictionariesMenu->addAction("Преподаватели", this, [this]() {
+    peopleMenu->addAction("Преподаватели", this, [this]() {
         this->dictButton<LecturerDictionary>("Справочник преподавателей");
     });
-    dictionariesMenu->addAction("Дисциплины", this, [this]() {
+    peopleMenu->addAction("Физические лица", this, [this]() {
+        this->dictButton<UserDictionary>("Справочник физических лиц");
+    });
+    peopleMenu->addAction("Ученые степени", this, [this]() {
+        this->dictButton<PowerDictionary>("Справочник ученых степеней");
+    });
+    peopleMenu->addAction("Ученые звания", this, [this]() {
+        this->dictButton<TitleDictionary>("Справочник ученых званий");
+    });
+
+    auto educationMenu = dictionariesMenu->addMenu("Учебный процесс");
+    educationMenu->addAction("Дисциплины", this, [this]() {
         this->dictButton<DisciplineDictionary>("Справочник дисциплин");
     });
-    dictionariesMenu->addAction("Часы", this, [this]() {
+    educationMenu->addAction("Группы", this, [this]() {
+        this->dictButton<GroupDictionary>("Справочник групп");
+    });
+    educationMenu->addAction("Направления подготовки", this, [this]() {
+        this->dictButton<SpecializationDictionary>("Справочник направлений подготовки");
+    });
+    educationMenu->addAction("Учебные планы", this, [this]() {
+        this->dictButton<LearningPlanDictionary>("Справочник учебных планов");
+    });
+    educationMenu->addAction("Часы", this, [this]() {
         this->dictButton<HoursDictionary>("Справочник часов");
+    });
+
+    auto organizationMenu = dictionariesMenu->addMenu("Организация");
+    organizationMenu->addAction("Кафедры", this, [this]() {
+        this->dictButton<DepartmentsDictionary>("Справочник кафедр");
+    });
+    organizationMenu->addAction("Условия трудоустройства", this, [this]() {
+        this->dictButton<WorkConditionsDictionary>("Справочник условий трудоустройства");
+    });
+
+    auto serviceMenu = dictionariesMenu->addMenu("Служебные и финансовые");
+    serviceMenu->addAction("Источники финансирования", this, [this]() {
+        this->dictButton<FinancingSourcesDictionary>("Справочник источников финансирования");
     });
 
     menuBar->addMenu(dictionariesMenu);
@@ -115,9 +122,9 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent)
             BaseDictionary *dict = qobject_cast<BaseDictionary*>(window);
             LoadDistributor *dist = qobject_cast<LoadDistributor*>(window);
             if (dict) {
-                updateSidePanel(dict->getSidePanelButtons());
+                updateSidePanel(nullptr);
             } else if (dist) {
-                updateSidePanel(dist->getSidePanelButtons());
+                updateSidePanel(nullptr);
             } else {
                 updateSidePanel(nullptr);
             }
@@ -131,7 +138,7 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent)
 
     /* ЛЕВАЯ ПАНЕЛЬ */
 
-    auto leftPanel = new QDockWidget("Панель управления", this);
+    leftPanel = new QDockWidget("Панель управления", this);
     addDockWidget(Qt::LeftDockWidgetArea, leftPanel);
     leftPanel->setFeatures(QDockWidget::NoDockWidgetFeatures);
     
@@ -144,6 +151,7 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent)
     sidePanelLayout->setSizeConstraint(QLayout::SetFixedSize);
     
     leftPanel->setWidget(sidePanelContainer);
+    leftPanel->hide();
 }
 
 void MainWindow::updateSidePanel(QWidget* widget)
@@ -160,6 +168,9 @@ void MainWindow::updateSidePanel(QWidget* widget)
     if (widget) {
         sidePanelLayout->addWidget(widget);
         widget->show();
+        leftPanel->show();
+    } else {
+        leftPanel->hide();
     }
 }
 
@@ -172,9 +183,9 @@ void MainWindow::changeEvent(QEvent* event)
                  BaseDictionary *dict = qobject_cast<BaseDictionary*>(activeSub);
                  LoadDistributor *dist = qobject_cast<LoadDistributor*>(activeSub);
                  if (dict) {
-                     updateSidePanel(dict->getSidePanelButtons());
+                      updateSidePanel(nullptr);
                  } else if (dist) {
-                     updateSidePanel(dist->getSidePanelButtons());
+                     updateSidePanel(nullptr);
                  } else {
                      updateSidePanel(nullptr);
                  }

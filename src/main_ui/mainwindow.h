@@ -20,6 +20,7 @@ class MainWindow : public QMainWindow
 
 private:
     QMdiArea* tabs;
+    QDockWidget* leftPanel;
     QWidget* sidePanelContainer;
     QVBoxLayout* sidePanelLayout;
     static MainWindow* m_instance;

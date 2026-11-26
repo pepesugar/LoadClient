@@ -8,6 +8,8 @@
 
 struct LoadRow {
     int streamId = 0;
+    bool isExpanded = false;      // Поток размножен на отдельные строки-подлекции по группам.
+    int streamGroupCount = 0;     // Число групп в потоке (для доступности кнопки «Размножить»).
     int disciplineId;
     int groupId;
     int hoursId;

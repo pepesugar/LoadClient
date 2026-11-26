@@ -13,6 +13,7 @@
 #include <QPushButton>
 #include <QSortFilterProxyModel>
 #include <QLineEdit>
+#include <QKeyEvent>
 
 #include "dbconnector.h"
 
@@ -88,7 +89,10 @@ protected:
     QStandardItemModel model;
     
     QWidget* sidePanelButtons;
+    QHBoxLayout* commandLayout;
     QLineEdit* filterInput;
+    QList<QLineEdit*> filterInputs;
+    QPushButton* clearFiltersButton;
     QPushButton* editSideButton;
     QPushButton* deleteSideButton;
     QPushButton* refreshSideButton;
@@ -99,10 +103,15 @@ protected:
     virtual void removeData(); // Для удаления строки данных
     virtual bool deleteRecord(const QVariant& id) = 0; // Для удаления по ID (без get())
     virtual void editData() = 0; // Для редактирования строки данных
-    virtual     void prepareTable();
+    virtual void prepareTable();
     void exportToCSV(); // Добавлен метод экспорта
     void removeSelectedData(QString confirmMessage = ""); // Удаление нескольких выделенных строк
     QModelIndex currentSourceIndex() const;
+    void updateCommandState();
+    void clearFilters();
+
+protected:
+    bool eventFilter(QObject *watched, QEvent *event) override;
 
 protected slots:
     void showContextMenu(const QPoint &pos);
