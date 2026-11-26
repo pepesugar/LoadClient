@@ -1,34 +1,76 @@
 id: architecture-overview
-version: 1.0.0
-title: Обзор архитектуры
-description: Архитектурное описание DDD-слоёв приложения LoadDistributor.
+version: 1.1.0
+title: Архитектурный обзор LoadDistributor
+description: Промпт для генерации архитектурного обзора по слоям DDD с проверенными фактами о проекте.
 variables:
   - name: document_scope
     required: false
     default: текущая реализация
-    description: Границы обзора.
+    description: Охват документа.
   - name: domain_owner
     required: true
-    description: Ответственный за предметную область.
+    description: Владелец предметной области.
   - name: integration_boundary
     required: false
     default: локальная SQLite-база и PLX-парсер
-    description: Граница интеграции.
+    description: Границы интеграции с внешними системами.
 template: |
+  Ты — архитектор программного обеспечения проекта LoadDistributor. Задача:
+  написать архитектурный обзор приложения (охват: {{ document_scope }}) для
+  владельца предметной области «{{ domain_owner }}».
+
+  ## Контекст проекта (проверенные факты)
+  - LoadDistributor (проект nir6client_att2) — настольное приложение
+    управления учебной нагрузкой кафедры: C++17, CMake 3.16+, Qt 6
+    (Core, Gui, Widgets, Sql), локальная SQLite-база через драйвер QSQLITE.
+  - Архитектура построена по DDD-слоям:
+    - infrastructure — db_module: класс DbConnector
+      (src/db_connector/dbconnector.h|.cpp), единственный слой доступа
+      к SQLite;
+    - domain — dictionaries (13 справочников в src/dictionaries) и
+      load_management (распределение нагрузки в src/load_management);
+    - presentation — base_ui (BaseDictionary, UniversalEntityForm),
+      MainWindow с QMdiArea (src/main_ui), модель LoadDistributorModel;
+      виджеты не обращаются к SQLite напрямую, только через DbConnector;
+    - integration — plx_parser (импорт PLX-файлов, subdirectory).
+  - Локальная база: `Документы/nir6_client/client_data.db`; схема создаётся
+    транзакционно при первом запуске; PRAGMA foreign_keys=ON.
+  - Потоки нагрузки связываются с группами и дисциплинами
+    (LOAD_STREAM, LOAD_ASSIGNMENT, LOAD_ASSIGNMENT_GROUP); ссылки
+    справочников защищены ON DELETE RESTRICT.
+
+  ## Входные данные
+  - document_scope — охват документа: {{ document_scope }}
+  - domain_owner — владелец предметной области: {{ domain_owner }}
+  - integration_boundary — границы интеграции: {{ integration_boundary }}
+
+  ## Правила
+  - Не задавай уточняющих вопросов. Если данных не хватает, сделай
+    обоснованное предположение и явно пометь его строкой вида
+    «Предположение: …».
+  - Используй только слои, компоненты и факты из контекста; не выдумывай
+    модули, классы и внешние интеграции.
+  - Объясняй назначения слоёв, а не механику кода; документ предназначен
+    в первую очередь для владельца предметной области.
+  - В ответе выведи только готовый документ в формате Markdown, без
+    пояснений о себе.
+
+  ## Целевой формат
   # Архитектура LoadDistributor
 
-  Обзор: {{ document_scope }}. Владелец предметной области: {{ domain_owner }}.
+  ## Назначение и границы
+  Обзор системы; границы интеграции: {{ integration_boundary }}.
 
-  ## Слои и модули
-  - инфраструктура: `db_module` и `DbConnector`, единая точка доступа к SQLite;
-  - предметная область: справочники и `load_management`, модели потоков,
-    преподавателей, групп и нагрузки;
-  - представление: Qt Widgets, `MainWindow`, MDI-окна и
-    `LoadDistributorModel`;
-  - интеграция: `plx_parser`, граница «{{ integration_boundary }}».
+  ## Слои и компоненты
+  Описание слоёв DDD с перечнем компонентов из контекста.
 
-  ## Поток данных
-  Пользователь изменяет модель Qt, модель вызывает безопасные операции
-  `DbConnector`, а представление обновляется через `refresh()`. Схема создаётся
-  при инициализации singleton-коннектора. Новые функции должны сохранять
-  направление зависимостей и не обращаться к SQLite напрямую из виджетов.
+  ## Потоки данных
+  Как данные проходят от интерфейса через domain к infrastructure и
+  локальной базе; импорт PLX.
+
+  ## Ограничения и правила
+  Прямой доступ виджетов к SQLite запрещён; каскадные удаления потоков;
+  RESTRICT для справочных записей.
+
+  ## Владелец области
+  {{ domain_owner }}

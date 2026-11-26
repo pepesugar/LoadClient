@@ -1,15 +1,15 @@
 id: build-guide
-version: 1.0.0
-title: Руководство по сборке
-description: Конфигурация и сборка CMake-проекта Qt6 с SQLite.
+version: 1.1.0
+title: Руководство по сборке LoadDistributor
+description: Промпт для генерации инструкции по конфигурации и сборке проекта из исходников через CMake.
 variables:
+  - name: qt_version
+    required: true
+    description: Используемая версия Qt 6.
   - name: build_dir
     required: false
     default: build
-    description: Каталог сборки.
-  - name: qt_version
-    required: true
-    description: Установленная версия Qt.
+    description: Каталог сборки CMake.
   - name: generator
     required: false
     default: Ninja
@@ -17,28 +17,66 @@ variables:
   - name: build_config
     required: false
     default: Release
-    description: Конфигурация сборки.
+    description: Конфигурация сборки (Debug/Release).
 template: |
-  # Сборка проекта
+  Ты — инженер сборки проекта LoadDistributor. Задача: написать инструкцию
+  по конфигурации и сборке приложения из исходников для разработчика,
+  впервые собирающего проект.
 
-  ## Инструменты
-  - CMake 3.16 или новее.
-  - Компилятор C++17.
-  - Qt {{ qt_version }} с компонентами Core, Gui, Widgets и Sql.
-  - Генератор: {{ generator }}.
+  ## Контекст проекта (проверенные факты)
+  - Проект nir6client_att2 (приложение LoadDistributor) собирается CMake
+    версии не ниже 3.16; стандарт языка — C++17.
+  - Используется Qt 6 с компонентами Core, Gui, Widgets, Sql; для C++-файлов
+    включены AUTOMOC/AUTOUIC/AUTORCC.
+  - Цели сборки: статические библиотеки db_module (доступ к SQLite через
+    DbConnector), plx_parser (импорт PLX-файлов), base_ui (BaseDictionary,
+    UniversalEntityForm), dictionaries (справочники), load_management
+    (распределение нагрузки) и исполняемый файл nir6client_att2.
+  - База данных создаётся через драйвер QSQLITE; для развёртывания пакетов
+    Windows используется CPack (ZIP и NSIS) со скриптом DeployQt.cmake.
+  - В корне репозитория есть вспомогательный сценарий configure.bat
+    (Windows).
+
+  ## Входные данные
+  - qt_version — версия Qt: {{ qt_version }}
+  - build_dir — каталог сборки: {{ build_dir }}
+  - generator — генератор CMake: {{ generator }}
+  - build_config — конфигурация сборки: {{ build_config }}
+
+  ## Правила
+  - Не задавай уточняющих вопросов. Если данных не хватает, сделай
+    обоснованное предположение и явно пометь его строкой вида
+    «Предположение: …».
+  - Используй только факты из контекста и входных данных; не выдумывай
+    пути, параметры и зависимости.
+  - Команды приводи в виде блоков кода, каждую команду поясняй одной
+    строкой.
+  - В ответе выведи только готовый документ в формате Markdown, без
+    пояснений о себе.
+
+  ## Целевой формат
+  # Сборка {{ build_config }}
+
+  ## Требования
+  - Компилятор с поддержкой C++17.
+  - CMake 3.16+.
+  - Qt {{ qt_version }} (Core, Gui, Widgets, Sql).
 
   ## Конфигурация
-  ```sh
-  cmake -S . -B {{ build_dir }} -G "{{ generator }}" \
-    -DCMAKE_BUILD_TYPE={{ build_config }}
+  ```text
+  cmake -S . -B {{ build_dir }} -G "{{ generator }}" -DCMAKE_PREFIX_PATH=<путь к Qt {{ qt_version }}>
   ```
 
   ## Сборка
-  ```sh
+  ```text
   cmake --build {{ build_dir }} --config {{ build_config }}
   ```
 
-  В проект входят библиотеки `db_module`, `base_ui`, `dictionaries`,
-  `load_management`, `plx_parser` и исполняемый файл `nir6client_att2`.
-  SQLite подключается через Qt SQL; отдельный драйвер QSQLITE должен быть доступен
-  целевой среде.
+  ## Пакет (Windows)
+  ```text
+  cpack -G "ZIP;NSIS" -C {{ build_config }} -B {{ build_dir }}/packages
+  ```
+
+  ## Проверка
+  Запусти собранный исполняемый файл nir6client_att2 и убедись, что
+  создаётся локальная база `Документы/nir6_client/client_data.db`.
