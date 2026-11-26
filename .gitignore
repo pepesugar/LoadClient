@@ -92,3 +92,5 @@ CMakeLists.txt.user*
 *.nsis
 
 .cache/
+.vscode/
+.qtcreator/
