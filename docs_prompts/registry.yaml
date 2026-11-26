@@ -1,9 +1,16 @@
-registry_version: 1.0.0
+registry_version: 1.1.0
 project:
   name: LoadDistributor
   source_directory: ..
   template_directory: templates
   test_directory: tests
+# Системные промпты агентов: общий контекст поведения, подключается
+# агенту как системное сообщение (см. autoscript).
+system_prompts:
+  - id: system-doc-agent
+    file: SYSTEM.md
+    version: 1.0.0
+    scenario: Системный промпт агента документации
 templates:
   - id: installation-guide
     file: templates/installation-guide.yaml
