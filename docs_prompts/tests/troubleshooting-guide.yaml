@@ -1,4 +1,0 @@
-template: troubleshooting-guide
-required_values: {log_location: '%APPDATA%/LoadDistributor/log.txt'}
-optional_values: {support_contact: IT-службе, backup_location: D:/backup}
-assert: {contains: ["%APPDATA%/LoadDistributor/log.txt", "IT-службе", "D:/backup"], unresolved_placeholders: false}

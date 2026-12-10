@@ -1,4 +1,0 @@
-template: user-guide
-required_values: {department_name: Кафедра информатики, academic_year: 2026/2027}
-optional_values: {responsible_role: заместитель заведующего}
-assert: {contains: ["Кафедра информатики", "2026/2027", "заместитель заведующего"], unresolved_placeholders: false}

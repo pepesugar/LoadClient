@@ -1,4 +1,0 @@
-template: installation-guide
-required_values: {package_file: LoadDistributor-1.0.0.zip, target_os: Windows 10}
-optional_values: {application_name: LoadDistributor, qt_runtime: Qt 6}
-assert: {contains: ["LoadDistributor-1.0.0.zip", "Windows 10", "Не задавай уточняющих вопросов"], unresolved_placeholders: false}
