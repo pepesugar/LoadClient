@@ -1,0 +1,4 @@
+template: build-guide
+required_values: {qt_version: 6.8}
+optional_values: {build_dir: build-ci, generator: Ninja, build_config: Debug}
+assert: {contains: ["Qt 6.8", "build-ci", "Ninja", "Debug"], unresolved_placeholders: false}

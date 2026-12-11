@@ -1,0 +1,4 @@
+template: architecture-overview
+required_values: {domain_owner: заведующий кафедрой}
+optional_values: {document_scope: версия 1.0.0, integration_boundary: SQLite и PLX}
+assert: {contains: ["версия 1.0.0", "заведующий кафедрой", "SQLite и PLX"], unresolved_placeholders: false}

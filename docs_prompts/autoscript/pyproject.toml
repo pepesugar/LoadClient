@@ -1,0 +1,25 @@
+[project]
+name = "autoscript"
+version = "1.0.0"
+description = "Add your description here"
+readme = "README.md"
+authors = [
+    { name = "pepesugar", email = "susbus5002@gmail.com" }
+]
+requires-python = ">=3.14"
+dependencies = [
+    "openai>=3.60.0",
+    "python-dotenv>=1.2.4",
+    "pyyaml>=6.0.4",
+]
+
+[project.scripts]
+autoscript = "autoscript:main"
+
+[build-system]
+requires = ["uv_build>=0.13.9,<0.14.0"]
+build-backend = "uv_build"
+
+# Секреты (.env) подхватываются кодом через python-dotenv — см. make_client().
+# Кроссплатформенный автозапуск: обычный `uv run autoscript` из корня проекта.
+# (Альтернатива без зависимости: uv run --env-file .env autoscript)

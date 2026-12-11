@@ -1,0 +1,4 @@
+template: release-notes
+required_values: {release_version: 1.0.0, release_date: '2026-10-14', highlights: Добавлены шаблоны документации}
+optional_values: {migration_required: нет, verification_command: ctest --test-dir build}
+assert: {contains: ["Выпуск 1.0.0", "2026-10-14", "Добавлены шаблоны документации", "ctest --test-dir build"], unresolved_placeholders: false}

@@ -1,0 +1,4 @@
+template: doxygen-reference
+required_values: {symbol_name: DbConnector::executeSafe, responsibility: Выполняет параметризованный SQL-запрос безопасно}
+optional_values: {symbol_kind: method, parameters: query и args, return_value: true при успехе}
+assert: {contains: ["DbConnector::executeSafe", "Выполняет параметризованный SQL-запрос безопасно", "query и args", "true при успехе", "НЕ добавляй @param и @return"], unresolved_placeholders: false}

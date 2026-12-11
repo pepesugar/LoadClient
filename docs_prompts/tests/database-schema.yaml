@@ -1,0 +1,4 @@
+template: database-schema
+required_values: {migration_policy: выполнять резервное копирование и обновлять транзакционно}
+optional_values: {schema_version: 1.0.0, audience: администраторы}
+assert: {contains: ["Схема SQLite (1.0.0)", "администраторы", "транзакционно"], unresolved_placeholders: false}
