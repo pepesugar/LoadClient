@@ -1,6 +1,5 @@
 #include "loaddistributor.h"
 #include "newloadform.h"
-#include "newstreamform.h"
 #include "universalentityform.h"
 #include <QHeaderView>
 #include <QDialog>
@@ -22,7 +21,6 @@ LoadDistributor::LoadDistributor(QString windowName, QWidget *parent) : QMdiSubW
 
     sidePanelButtons = new QWidget(this);
     auto *addButton = new QPushButton("Добавить запись", container);
-    auto *addStreamButton = new QPushButton("Добавить поток", container);
     editSideButton = new QPushButton("Редактировать", container);
     deleteSideButton = new QPushButton("Удалить", container);
     splitStreamButton = new QPushButton("Размножить", container);
@@ -36,7 +34,6 @@ LoadDistributor::LoadDistributor(QString windowName, QWidget *parent) : QMdiSubW
 
     commandLayout = new QHBoxLayout();
     commandLayout->addWidget(addButton);
-    commandLayout->addWidget(addStreamButton);
     commandLayout->addWidget(editSideButton);
     commandLayout->addWidget(deleteSideButton);
     commandLayout->addWidget(splitStreamButton);
@@ -50,14 +47,8 @@ LoadDistributor::LoadDistributor(QString windowName, QWidget *parent) : QMdiSubW
     mainLayout->addWidget(table);
 
     connect(addButton, &QPushButton::clicked, this, &LoadDistributor::addData);
-    connect(addStreamButton, &QPushButton::clicked, this, [this]() {
-        NewStreamForm form(this);
-        if (form.exec() == QDialog::Accepted) get();
-    });
     connect(editSideButton, &QPushButton::clicked, this, &LoadDistributor::editData);
     connect(deleteSideButton, &QPushButton::clicked, this, &LoadDistributor::deleteData);
-    connect(splitStreamButton, &QPushButton::clicked, this, &LoadDistributor::splitStream);
-    connect(mergeStreamButton, &QPushButton::clicked, this, &LoadDistributor::mergeStream);
     connect(refreshButton, &QPushButton::clicked, this, &LoadDistributor::get);
     connect(table->selectionModel(), &QItemSelectionModel::selectionChanged,
             this, &LoadDistributor::updateCommandState);
@@ -118,18 +109,10 @@ void LoadDistributor::prepareTable()
         QMenu menu(this);
         auto *edit = menu.addAction("Редактировать");
         auto *remove = menu.addAction("Удалить");
-        menu.addSeparator();
-        auto *split = menu.addAction("Размножить по группам");
-        auto *merge = menu.addAction("Слить в поток");
         edit->setEnabled(table->selectionModel()->selectedRows().size() == 1);
         remove->setEnabled(table->selectionModel()->hasSelection());
-        // Состояние выделения уже обновило доступность кнопок — переиспользуем её в меню.
-        split->setEnabled(splitStreamButton->isEnabled());
-        merge->setEnabled(mergeStreamButton->isEnabled());
         connect(edit, &QAction::triggered, this, &LoadDistributor::editData);
         connect(remove, &QAction::triggered, this, &LoadDistributor::deleteData);
-        connect(split, &QAction::triggered, this, &LoadDistributor::splitStream);
-        connect(merge, &QAction::triggered, this, &LoadDistributor::mergeStream);
         menu.exec(table->viewport()->mapToGlobal(pos));
     });
 }
@@ -151,67 +134,11 @@ void LoadDistributor::updateCommandState()
     const QList<QModelIndex> selected = table->selectionModel()->selectedRows();
     editSideButton->setEnabled(selected.size() == 1);
     deleteSideButton->setEnabled(!selected.isEmpty());
-
-    // «Размножить» доступна для одной выделенной слитой строки потока минимум
-    // с двумя группами; «Слить» — когда выделены подлекции одного потока.
-    bool canSplit = selected.size() == 1;
-    bool canMerge = !selected.isEmpty();
-    int streamId = 0;
-    for (const QModelIndex &proxyIndex : selected) {
-        const QModelIndex sourceIndex = proxyModel->mapToSource(proxyIndex);
-        if (!sourceIndex.isValid()) {
-            canSplit = false;
-            canMerge = false;
-            break;
-        }
-        const LoadRow &row = m_customModel->dataList().at(sourceIndex.row());
-        if (row.streamId <= 0) {
-            canSplit = false;
-            canMerge = false;
-            break;
-        }
-        if (canSplit && (row.isExpanded || row.streamGroupCount < 2)) canSplit = false;
-        if (!row.isExpanded) canMerge = false;
-        if (streamId == 0) streamId = row.streamId;
-        else if (streamId != row.streamId) canMerge = false;
-    }
-    splitStreamButton->setEnabled(canSplit);
-    mergeStreamButton->setEnabled(canMerge);
 }
 
 void LoadDistributor::clearFilters()
 {
     for (auto *filter : std::as_const(filterInputs)) filter->clear();
-}
-
-// Размножаем слитую строку лекции потока на отдельные строки-подлекции по группам.
-void LoadDistributor::splitStream()
-{
-    const QModelIndex index = proxyModel->mapToSource(table->currentIndex());
-    if (!index.isValid()) return;
-    const LoadRow row = m_customModel->dataList().at(index.row());
-    if (row.streamId <= 0 || row.isExpanded || row.streamGroupCount < 2) return;
-
-    if (!conn->setStreamExpanded(row.streamId, true)) {
-        QMessageBox::warning(this, "Поток", "Не удалось размножить лекцию на группы потока.");
-        return;
-    }
-    get();
-}
-
-// Сливаем подлекции потока обратно в одну строку по любой выделенной подлекции.
-void LoadDistributor::mergeStream()
-{
-    const QModelIndex index = proxyModel->mapToSource(table->currentIndex());
-    if (!index.isValid()) return;
-    const LoadRow row = m_customModel->dataList().at(index.row());
-    if (row.streamId <= 0 || !row.isExpanded) return;
-
-    if (!conn->setStreamExpanded(row.streamId, false)) {
-        QMessageBox::warning(this, "Поток", "Не удалось слить подлекции обратно в поток.");
-        return;
-    }
-    get();
 }
 
 bool LoadDistributor::eventFilter(QObject *watched, QEvent *event)
@@ -253,18 +180,6 @@ void LoadDistributor::editData()
     for (const auto &lecturer : lecturers) {
         lecturerNames << lecturer["fio"].toString();
         lecturerIds << lecturer["lecturer_id"];
-    }
-
-    if (row.streamId > 0) {
-        UniversalEntityForm form(
-            {{"Преподаватель:", FieldType::List, lecturerNames, lecturerIds, row.lecturerId}},
-            "Редактирование потока", this);
-        if (form.exec() == QDialog::Accepted) {
-            conn->executeSafe("UPDATE LOAD_STREAM SET lecturer_id = ? WHERE stream_id = ?;",
-                              {form.getValues().value(0), row.streamId});
-            get();
-        }
-        return;
     }
 
     auto disciplines = conn->execute(
@@ -332,23 +247,15 @@ void LoadDistributor::deleteData()
     if (reply != QMessageBox::Yes) return;
 
     QList<QPair<int, int>> recordsToDelete;
-    QList<int> streamsToDelete;
     for (const auto &proxyIndex : selectedRows) {
         const QModelIndex sourceIndex = proxyModel->mapToSource(proxyIndex);
         if (!sourceIndex.isValid()) continue;
         const LoadRow &row = m_customModel->dataList().at(sourceIndex.row());
-        if (row.streamId > 0) {
-            if (!streamsToDelete.contains(row.streamId)) streamsToDelete.append(row.streamId);
-        } else {
-            recordsToDelete.append({row.disciplineId, row.groupId});
-        }
+        recordsToDelete.append({row.disciplineId, row.groupId});
     }
 
     conn->execute("BEGIN TRANSACTION;");
     bool success = true;
-    for (int streamId : streamsToDelete) {
-        success = success && conn->executeSafe("DELETE FROM LOAD_STREAM WHERE stream_id = ?;", {streamId});
-    }
     for (const auto &pair : recordsToDelete) {
         success = success && conn->executeSafe(
             "DELETE FROM LOAD WHERE discipline_id = ? AND group_id = ?;", {pair.first, pair.second});
