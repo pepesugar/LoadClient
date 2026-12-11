@@ -110,9 +110,7 @@ private slots:
     void addData();
     void editData();
     void deleteData();
-    // Разворачивает свёрнутое объединение на исходные строки («Размножить»).
-    void splitStream();
-    // Объединяет выделенные строки («Слить») или сворачивает развёрнутое объединение.
+    // Объединяет выделенные обычные строки в одну («Слить»).
     void mergeStream();
     // Отменяет объединение («Разъединить»), возвращая исходные строки.
     void unmergeStream();
@@ -139,12 +137,12 @@ private:
     void prepareTable();
     void updateCommandState();
     void clearFilters();
+    // Клик в зоне треугольника строки-агрегатора — раскрытие/сворачивание объединения.
+    void toggleBundleExpansion(const QModelIndex &proxyIndex, const QPoint &clickPos);
     // Строки исходной модели, соответствующие текущему выделению таблицы.
     QList<LoadRow> selectedSourceRows() const;
-    // Доступность операций по выделению: одна свёрнутая строка-агрегатор /
-    // не менее двух обычных строк с одинаковыми курсом и семестром (или одна развёрнутая) /
-    // строки одного объединения.
-    bool canSplitRows(const QList<LoadRow> &selected) const;
+    // Доступность операций по выделению: не менее двух обычных строк
+    // с одинаковыми курсом и семестром / строки одного объединения.
     bool canMergeRows(const QList<LoadRow> &selected) const;
     bool canUnmergeRows(const QList<LoadRow> &selected) const;
     bool eventFilter(QObject *watched, QEvent *event) override;

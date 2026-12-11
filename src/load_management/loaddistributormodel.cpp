@@ -88,11 +88,10 @@ QVariant LoadDistributorModel::data(const QModelIndex &index, int role) const
     if (role == Qt::ToolTipRole && index.column() == 0) {
         if (row.isBundleSummary) {
             return "Объединённая строка: часы просуммированы по учебным планам.\n"
-                   "«Размножить» — развернуть, «Слить» — свернуть, «Разъединить» — отменить объединение.";
+                   "Клик по стрелке — развернуть/свернуть, «Разъединить» — отменить объединение.";
         }
         if (row.bundleId != 0)
-            return QString("Часть объединённой строки «%1».").arg(row.disciplineName);
-        return QVariant();
+            return QString("Часть объединённой строки «%1».").arg(row.disciplineName);        return QVariant();
     }
     // Пользовательские роли — идентификация объединения для прокси и команд окна.
     if (role == BundleIdRole) return row.bundleId;
