@@ -4,6 +4,7 @@
 #include <QSqlQuery>
 #include <QSqlRecord>
 #include <QSet>
+#include <array>
 #include <tuple>
 
 // Путь к базе, переопределённый для тестов (пустой — пользовательский путь).
@@ -538,7 +539,7 @@ bool DbConnector::setBundleLecturer(int bundleId, int lecturerId)
         return false;
     }
     for (const auto &item : items) {
-        if (!executeSafe("DELETE FROM LOAD WHERE discipline_id = ? AND group_id = ?;",
+        if (!executeSafe("DELETE FROM LOAD WHERE discipline_id = ? AND group_id = ? AND part_id IS NULL;",
                          {item["discipline_id"], item["group_id"]})) {
             database.rollback();
             return false;
@@ -556,6 +557,115 @@ bool DbConnector::setBundleLecturer(int bundleId, int lecturerId)
         return false;
     }
     return true;
+}
+
+namespace {
+
+// Значения шести видов часов в едином порядке — для арифметики и проверок.
+std::array<double, 6> hoursToArray(const WorkHours &hours)
+{
+    return {hours.lectures, hours.seminars, hours.labs, hours.tests, hours.consult, hours.exam};
+}
+
+// Часы шести видов из строки запроса с колонками таблицы HOURS.
+WorkHours hoursFromRow(const QVariantMap &row)
+{
+    WorkHours hours;
+    hours.lectures = row.value("lectures").toDouble();
+    hours.seminars = row.value("seminars").toDouble();
+    hours.labs = row.value("labs").toDouble();
+    hours.tests = row.value("tests").toDouble();
+    hours.consult = row.value("consult").toDouble();
+    hours.exam = row.value("exam").toDouble();
+    return hours;
+}
+
+// Выборка шести видов часов с псевдонимами колонок HOURS.
+const char *kHoursColumns = "h.lectures, h.seminars, h.labs, h.tests, h.consult, h.exam ";
+
+} // namespace
+
+int DbConnector::createLoadPart(int disciplineId, int groupId, int sourcePartId,
+                                const WorkHours &taken, QString *errorText)
+{
+    if (errorText) errorText->clear();
+    if (disciplineId <= 0 || groupId <= 0 || sourcePartId < 0) {
+        if (errorText) *errorText = "Не удалось определить строку нагрузки.";
+        return 0;
+    }
+    if (!database.transaction()) return 0;
+
+    const auto fail = [this, errorText](const QString &message) {
+        database.rollback();
+        if (errorText) *errorText = message;
+        return 0;
+    };
+
+    // Часы строки, из которой выносим: у дубликата — его собственные часы,
+    // у исходной строки — план дисциплины минус часы всех её дубликатов.
+    const auto sourceRows = sourcePartId > 0
+        ? execute(QString("SELECT %1FROM LOAD_PART p JOIN HOURS h ON p.hours_id = h.hours_id "
+                          "WHERE p.part_id = ?;").arg(kHoursColumns), {sourcePartId})
+        : execute(QString("SELECT %1FROM DISCIPLINE d JOIN HOURS h ON d.hours = h.hours_id "
+                          "WHERE d.discipline_id = ?;").arg(kHoursColumns), {disciplineId});
+    if (sourceRows.isEmpty()) return fail("Строка нагрузки не найдена. Обновите таблицу.");
+
+    std::array<double, 6> source = hoursToArray(hoursFromRow(sourceRows.first()));
+    if (sourcePartId == 0) {
+        const auto parts = execute(
+            QString("SELECT %1FROM LOAD_PART p JOIN HOURS h ON p.hours_id = h.hours_id "
+                    "WHERE p.discipline_id = ? AND p.group_id = ?;").arg(kHoursColumns),
+            {disciplineId, groupId});
+        for (const auto &part : parts) {
+            const std::array<double, 6> partHours = hoursToArray(hoursFromRow(part));
+            for (int i = 0; i < 6; ++i) source[i] -= partHours[i];
+        }
+    }
+
+    // Выносимые часы: неотрицательные и не больше часов строки; в новой строке
+    // что-то должно быть, а в исходной — остаться.
+    const double eps = 1e-6;
+    const std::array<double, 6> takenValues = hoursToArray(taken);
+    std::array<double, 6> left{};
+    double takenSum = 0.0;
+    double leftSum = 0.0;
+    for (int i = 0; i < 6; ++i) {
+        if (takenValues[i] < -eps || takenValues[i] > source[i] + eps)
+            return fail("Выносимые часы не могут быть больше часов строки.");
+        takenSum += takenValues[i];
+        left[i] = source[i] - takenValues[i] < eps ? 0.0 : source[i] - takenValues[i];
+        leftSum += left[i];
+    }
+    if (takenSum <= eps) return fail("Выберите часы, которые нужно вынести в новую строку.");
+    if (leftSum <= eps) return fail("В строке должен остаться хотя бы один час.");
+
+    const int takenHoursId = getOrCreateHours(taken.lectures, taken.seminars, taken.labs,
+                                              taken.tests, taken.consult, taken.exam);
+    if (takenHoursId <= 0) return fail("Не удалось сохранить часы новой строки.");
+
+    // Если источником был дубликат, он уменьшается на вынесенные часы.
+    if (sourcePartId > 0) {
+        const int leftHoursId = getOrCreateHours(left[0], left[1], left[2], left[3], left[4], left[5]);
+        if (leftHoursId <= 0 ||
+            !executeSafe("UPDATE LOAD_PART SET hours_id = ? WHERE part_id = ?;", {leftHoursId, sourcePartId})) {
+            return fail("Не удалось изменить часы строки.");
+        }
+    }
+
+    if (!executeSafe("INSERT INTO LOAD_PART (discipline_id, group_id, hours_id) VALUES (?, ?, ?);",
+                     {disciplineId, groupId, takenHoursId})) {
+        return fail("Не удалось создать новую строку нагрузки.");
+    }
+    const auto inserted = execute("SELECT last_insert_rowid() AS part_id;");
+    if (inserted.isEmpty() || !database.commit())
+        return fail("Не удалось сохранить изменения.");
+    return inserted.first()["part_id"].toInt();
+}
+
+bool DbConnector::deleteLoadPart(int partId)
+{
+    // Запись LOAD дубликата удаляется вместе с ним по внешнему ключу.
+    return partId > 0 && executeSafe("DELETE FROM LOAD_PART WHERE part_id = ?;", {partId});
 }
 
 QList<QVariantMap> DbConnector::execute(QString query)

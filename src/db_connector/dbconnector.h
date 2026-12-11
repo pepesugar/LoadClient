@@ -9,6 +9,16 @@
 #include <QSqlDatabase>
 #include <QVariant>
 
+// Часы по шести видам занятий, которые отображаются в таблице нагрузки.
+struct WorkHours {
+    double lectures = 0.0;
+    double seminars = 0.0;
+    double labs = 0.0;
+    double tests = 0.0;
+    double consult = 0.0;
+    double exam = 0.0;
+};
+
 // Singleton
 // Единая точка доступа к локальной SQLite-базе, включая создание схемы и безопасное выполнение запросов.
 class DbConnector : public QObject
@@ -46,6 +56,15 @@ public:
     bool setBundleExpanded(int bundleId, bool expanded);
     // Назначает преподавателя всем строкам объединения (lecturerId <= 0 — снимает).
     bool setBundleLecturer(int bundleId, int lecturerId);
+    // Размножение строки нагрузки: создаёт дубликат пары (disciplineId, groupId) и
+    // переносит в него часы taken. sourcePartId == 0 — исходим из исходной строки пары
+    // (её часы: план дисциплины минус часы всех дубликатов), иначе — из её дубликата.
+    // В исходной строке должен остаться хотя бы один час.
+    // Возвращает id нового дубликата или 0 при отказе (текст причины — в errorText).
+    int createLoadPart(int disciplineId, int groupId, int sourcePartId, const WorkHours &taken,
+                       QString *errorText = nullptr);
+    // Удаляет дубликат строки нагрузки; его часы возвращаются в исходную строку.
+    bool deleteLoadPart(int partId);
     int getOrCreateHours(double lectures, double seminars, double labs, double tests, double consult, double exam,
                          double total = 0, double review = 0, double self_study = 0, double individualClasses = 0);
 };

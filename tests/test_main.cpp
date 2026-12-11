@@ -4,6 +4,7 @@
 // Наборы тестов (реализованы в отдельных .cpp).
 int runSchemaTests();
 int runBundleTests();
+int runLoadPartTests();
 #include "test_load_rows_builder.h"
 
 int g_testFailures = 0;
@@ -15,6 +16,7 @@ int main(int argc, char *argv[])
 
     runSchemaTests();
     runBundleTests();
+    runLoadPartTests();
     runLoadRowsBuilderTests();
 
     if (g_testFailures > 0) {

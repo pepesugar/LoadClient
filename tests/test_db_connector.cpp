@@ -217,3 +217,157 @@ int runBundleTests()
 
     return 0;
 }
+
+// Справочные данные для тестов размножения строки нагрузки.
+struct PartEnv
+{
+    int groupId = 0;
+    int disciplineId = 0;
+    int lecturerId = 0;
+};
+
+namespace {
+
+// Готовим строку нагрузки с известными часами (лекции 36, семинары 18,
+// лабораторные 18, зачёт 4, консультации 2, экзамен 6 — всего 84) и преподавателя.
+PartEnv seedPartEnv(DbConnector *db)
+{
+    PartEnv env;
+    const int specialisationId = insertWithId(
+        db, "INSERT INTO SPECIALISATION (code, name) VALUES ('02.03.01', 'Тест-специализация частей');");
+    const int planId = insertWithId(
+        db, "INSERT INTO LEARNING_PLAN (lp_year, learning_form, specialisation) VALUES ('2028', 1, ?);",
+        {specialisationId});
+    env.groupId = insertWithId(
+        db, "INSERT INTO \"GROUP\" (name, learning_plan_id, count) VALUES ('тест231', ?, 25);",
+        {planId});
+    const int userId = insertWithId(
+        db, "INSERT INTO USER (name, surname, email, password) "
+            "VALUES ('Пётр', 'Частов', 'part-test@local', 'x');");
+    env.lecturerId = insertWithId(db, "INSERT INTO LECTURER (user_id) VALUES (?);", {userId});
+    const int hoursId = db->getOrCreateHours(36, 18, 18, 4, 2, 6);
+    env.disciplineId = insertWithId(
+        db, "INSERT INTO DISCIPLINE (discipline_name, learning_plan, hours, course, semester, department_id) "
+            "VALUES ('Информатика', ?, ?, 1, 1, 9999);", {planId, hoursId});
+    return env;
+}
+
+// Часы дубликата строки, сохранённые в базе.
+WorkHours storedPartHours(DbConnector *db, int partId)
+{
+    WorkHours hours;
+    auto rows = db->execute(
+        "SELECT h.lectures, h.seminars, h.labs, h.tests, h.consult, h.exam "
+        "FROM LOAD_PART p JOIN HOURS h ON p.hours_id = h.hours_id WHERE p.part_id = ?;", {partId});
+    if (rows.isEmpty()) return hours;
+    hours.lectures = rows.first()["lectures"].toDouble();
+    hours.seminars = rows.first()["seminars"].toDouble();
+    hours.labs = rows.first()["labs"].toDouble();
+    hours.tests = rows.first()["tests"].toDouble();
+    hours.consult = rows.first()["consult"].toDouble();
+    hours.exam = rows.first()["exam"].toDouble();
+    return hours;
+}
+
+// Число дубликатов у пары (дисциплина, группа).
+int partCount(DbConnector *db, int disciplineId, int groupId)
+{
+    auto rows = db->execute("SELECT COUNT(*) AS cnt FROM LOAD_PART WHERE discipline_id = ? AND group_id = ?;",
+                            {disciplineId, groupId});
+    return rows.isEmpty() ? -1 : rows.first()["cnt"].toInt();
+}
+
+} // namespace
+
+// Набор тестов размножения строки нагрузки (LOAD_PART).
+int runLoadPartTests()
+{
+    DbConnector *db = DbConnector::instance();
+    const PartEnv env = seedPartEnv(db);
+    check(env.groupId > 0 && env.disciplineId > 0 && env.lecturerId > 0,
+          "тестовая среда для размножения создана");
+
+    // Отказы: часы больше часов строки, ничего не выбрано, выносятся все часы, отрицательные часы.
+    QString tooMuchError;
+    WorkHours tooMuch;
+    tooMuch.lectures = 40;
+    check(db->createLoadPart(env.disciplineId, env.groupId, 0, tooMuch, &tooMuchError) == 0 &&
+              !tooMuchError.isEmpty(),
+          "вынос часов больше часов строки отклонён");
+    QString emptyError;
+    check(db->createLoadPart(env.disciplineId, env.groupId, 0, WorkHours{}, &emptyError) == 0 &&
+              !emptyError.isEmpty(),
+          "вынос без выбранных часов отклонён");
+    QString allError;
+    WorkHours all;
+    all.lectures = 36; all.seminars = 18; all.labs = 18; all.tests = 4; all.consult = 2; all.exam = 6;
+    check(db->createLoadPart(env.disciplineId, env.groupId, 0, all, &allError) == 0 &&
+              !allError.isEmpty(),
+          "вынос всех часов строки отклонён");
+    QString negativeError;
+    WorkHours negative;
+    negative.labs = -1;
+    check(db->createLoadPart(env.disciplineId, env.groupId, 0, negative, &negativeError) == 0 &&
+              !negativeError.isEmpty(),
+          "отрицательные часы отклонены");
+    check(partCount(db, env.disciplineId, env.groupId) == 0,
+          "после отказов дубликаты не созданы");
+
+    // Размножение исходной строки: лабораторные уходят в дубликат.
+    WorkHours labs;
+    labs.labs = 18;
+    const int labsPartId = db->createLoadPart(env.disciplineId, env.groupId, 0, labs);
+    check(labsPartId > 0, "дубликат с лабораторными создан из исходной строки");
+    const WorkHours labsHours = storedPartHours(db, labsPartId);
+    check(labsHours.labs == 18 && labsHours.lectures == 0 && labsHours.seminars == 0,
+          "у дубликата только вынесенные часы");
+
+    // Деление внутри вида: 18 из 36 часов лекций уходят во второй дубликат.
+    WorkHours halfLectures;
+    halfLectures.lectures = 18;
+    const int lecturesPartId = db->createLoadPart(env.disciplineId, env.groupId, 0, halfLectures);
+    check(lecturesPartId > 0, "дубликат с частью лекций создан");
+    check(partCount(db, env.disciplineId, env.groupId) == 2, "у строки два дубликата");
+
+    // Часы исходной строки уменьшились: осталось 18 лекций, вынести 20 нельзя.
+    QString overError;
+    WorkHours over;
+    over.lectures = 20;
+    check(db->createLoadPart(env.disciplineId, env.groupId, 0, over, &overError) == 0 &&
+              !overError.isEmpty(),
+          "вынос часов сверх остатка исходной строки отклонён");
+
+    // Деление самого дубликата: 10 из 18 лекций уходят в новый дубликат.
+    WorkHours tenLectures;
+    tenLectures.lectures = 10;
+    const int thirdPartId = db->createLoadPart(env.disciplineId, env.groupId, lecturesPartId, tenLectures);
+    check(thirdPartId > 0, "дубликат разделён повторно");
+    const WorkHours reduced = storedPartHours(db, lecturesPartId);
+    const WorkHours taken = storedPartHours(db, thirdPartId);
+    check(reduced.lectures == 8 && taken.lectures == 10,
+          "часы дубликата-источника уменьшены, у нового — вынесенные");
+    QString missingError;
+    check(db->createLoadPart(env.disciplineId, env.groupId, 999999, tenLectures, &missingError) == 0 &&
+              !missingError.isEmpty(),
+          "несуществующий дубликат-источник отклонён");
+
+    // Преподаватель дубликата хранится в LOAD с part_id и удаляется вместе с дубликатом.
+    const int labsHoursId = db->execute("SELECT hours_id FROM LOAD_PART WHERE part_id = ?;", {labsPartId})
+                                .first()["hours_id"].toInt();
+    check(db->executeSafe(
+              "INSERT INTO LOAD (lecturer_id, group_id, discipline_id, hours_id, part_id) VALUES (?, ?, ?, ?, ?);",
+              {env.lecturerId, env.groupId, env.disciplineId, labsHoursId, labsPartId}),
+          "запись LOAD дубликата создана");
+    check(db->deleteLoadPart(labsPartId), "дубликат удалён");
+    auto leftLoads = db->execute("SELECT COUNT(*) AS cnt FROM LOAD WHERE part_id = ?;", {labsPartId});
+    check(leftLoads.isEmpty() || leftLoads.first()["cnt"].toInt() == 0,
+          "запись LOAD дубликата удалена вместе с ним");
+    check(partCount(db, env.disciplineId, env.groupId) == 2, "остальные дубликаты не затронуты");
+    check(!db->deleteLoadPart(0) && !db->deleteLoadPart(-5), "удаление с неверным id отклонено");
+
+    // После удаления дубликата его часы снова доступны исходной строке.
+    const int labsAgainId = db->createLoadPart(env.disciplineId, env.groupId, 0, labs);
+    check(labsAgainId > 0, "часы удалённого дубликата вернулись в исходную строку");
+
+    return 0;
+}
