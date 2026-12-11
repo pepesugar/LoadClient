@@ -195,6 +195,14 @@ void DbConnector::createSchema()
         "FOREIGN KEY(group_id) REFERENCES \"GROUP\"(group_id), FOREIGN KEY(hours_id) REFERENCES HOURS(hours_id), "
         "FOREIGN KEY(lecturer_id) REFERENCES LECTURER(lecturer_id));"
         ,
+        "CREATE TABLE IF NOT EXISTS LOAD_BUNDLE ("
+        "bundle_id INTEGER PRIMARY KEY AUTOINCREMENT, is_expanded INTEGER NOT NULL DEFAULT 0);",
+        "CREATE TABLE IF NOT EXISTS LOAD_BUNDLE_ITEM ("
+        "bundle_id INTEGER NOT NULL, discipline_id INTEGER NOT NULL, group_id INTEGER NOT NULL, "
+        "PRIMARY KEY(bundle_id, discipline_id, group_id), UNIQUE(discipline_id, group_id), "
+        "FOREIGN KEY(bundle_id) REFERENCES LOAD_BUNDLE(bundle_id) ON DELETE CASCADE, "
+        "FOREIGN KEY(discipline_id) REFERENCES DISCIPLINE(discipline_id) ON DELETE CASCADE, "
+        "FOREIGN KEY(group_id) REFERENCES \"GROUP\"(group_id) ON DELETE CASCADE);",
         "CREATE TABLE IF NOT EXISTS DISCIPLINE_CATALOG ("
         "discipline_id INTEGER PRIMARY KEY AUTOINCREMENT, "
         "discipline_name TEXT NOT NULL, identity_key TEXT NOT NULL UNIQUE);",

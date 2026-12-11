@@ -147,6 +147,21 @@ CREATE TABLE IF NOT EXISTS "LOAD" (
 	FOREIGN KEY("hours_id") REFERENCES "HOURS"("hours_id"),
 	FOREIGN KEY("lecturer_id") REFERENCES "LECTURER"("lecturer_id")
 );
+CREATE TABLE IF NOT EXISTS "LOAD_BUNDLE" (
+	"bundle_id"	INTEGER,
+	"is_expanded"	INTEGER NOT NULL DEFAULT 0,
+	PRIMARY KEY("bundle_id" AUTOINCREMENT)
+);
+CREATE TABLE IF NOT EXISTS "LOAD_BUNDLE_ITEM" (
+	"bundle_id"	INTEGER NOT NULL,
+	"discipline_id"	INTEGER NOT NULL,
+	"group_id"	INTEGER NOT NULL,
+	PRIMARY KEY("bundle_id","discipline_id","group_id"),
+	UNIQUE("discipline_id","group_id"),
+	FOREIGN KEY("bundle_id") REFERENCES "LOAD_BUNDLE"("bundle_id") ON DELETE CASCADE,
+	FOREIGN KEY("discipline_id") REFERENCES "DISCIPLINE"("discipline_id") ON DELETE CASCADE,
+	FOREIGN KEY("group_id") REFERENCES "GROUP"("group_id") ON DELETE CASCADE
+);
 CREATE TABLE IF NOT EXISTS "LOAD_ASSIGNMENT" (
 	"assignment_id"	INTEGER,
 	"stream_id"	INTEGER NOT NULL,

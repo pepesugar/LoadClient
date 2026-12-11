@@ -29,6 +29,8 @@ int runSchemaTests()
     check(names.contains("HOURS"), "таблица HOURS создана");
     check(names.contains("LEARNING_PLAN"), "таблица LEARNING_PLAN создана");
     check(names.contains("LOAD_STREAM"), "таблица LOAD_STREAM создана");
+    check(names.contains("LOAD_BUNDLE"), "таблица LOAD_BUNDLE создана");
+    check(names.contains("LOAD_BUNDLE_ITEM"), "таблица LOAD_BUNDLE_ITEM создана");
 
     // Миграция колонок: is_expanded должна быть в LOAD_STREAM.
     auto streamColumns = db->execute("PRAGMA table_info(LOAD_STREAM);");
