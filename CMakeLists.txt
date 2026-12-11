@@ -101,6 +101,10 @@ target_link_libraries(nir6client_att2 PRIVATE
     plx_parser
 )
 
+# 7. Тесты (запуск через ctest)
+enable_testing()
+add_subdirectory(tests)
+
 include(GNUInstallDirs)
 install(TARGETS nir6client_att2
     RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}

@@ -26,6 +26,10 @@ private:
 
 public:
     static DbConnector* instance();
+
+    // Подмена пути к базе только для тестов: вызвать до первого instance().
+    static void setDatabasePathForTests(const QString &path);
+
     void updateBase();
     QList<QVariantMap> execute(QString query);
     QList<QVariantMap> execute(QString query, const QList<QVariant> &args);

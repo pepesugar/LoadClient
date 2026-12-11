@@ -6,21 +6,35 @@
 #include <QSet>
 #include <tuple>
 
+// Путь к базе, переопределённый для тестов (пустой — пользовательский путь).
+static QString testDatabasePath;
+
+void DbConnector::setDatabasePathForTests(const QString &path)
+{
+    testDatabasePath = path;
+}
+
 // Определяем путь пользовательской базы, открываем SQLite и подготавливаем схему.
 DbConnector::DbConnector()
 {
-    // Определяем расположение локальной базы и гарантируем существование каталога.
-    QString home = QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation);
-    QString dirPath = home + "/nir6_client/";
-    QString filePath = dirPath + "client_data.db";
+    // Определяем расположение локальной базы (или тестовый путь) и гарантируем каталог.
+    QString dirPath;
+    QString filePath;
+    if (!testDatabasePath.isEmpty()) {
+        filePath = testDatabasePath;
+    } else {
+        QString home = QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation);
+        dirPath = home + "/nir6_client/";
+        filePath = dirPath + "client_data.db";
 
-    qDebug() << filePath;
+        qDebug() << filePath;
 
-    QDir dir;
-    if (!dir.exists(dirPath))
-    {
-        qDebug() << "Директория отсутствует, создание";
-        dir.mkpath(dirPath);
+        QDir dir;
+        if (!dir.exists(dirPath))
+        {
+            qDebug() << "Директория отсутствует, создание";
+            dir.mkpath(dirPath);
+        }
     }
 
     // Создаём именованное Qt SQL-соединение и открываем локальный SQLite-файл.
