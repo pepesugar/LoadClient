@@ -39,6 +39,11 @@ class LoadDistributorModel : public QAbstractTableModel
     Q_OBJECT
 
 public:
+    // Пользовательские роли для доступа к данным объединения из прокси и представления.
+    static constexpr int BundleIdRole = Qt::UserRole + 1;
+    static constexpr int BundleSummaryRole = Qt::UserRole + 2;
+    static constexpr int BundleExpandedRole = Qt::UserRole + 3;
+
     explicit LoadDistributorModel(QObject *parent = nullptr);
 
     int rowCount(const QModelIndex &parent = QModelIndex()) const override;
