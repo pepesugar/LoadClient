@@ -77,6 +77,8 @@ add_library(load_management STATIC
     src/load_management/loaddistributor.cpp
     src/load_management/loaddistributormodel.h
     src/load_management/loaddistributormodel.cpp
+    src/load_management/loadrowsbuilder.h
+    src/load_management/loadrowsbuilder.cpp
     src/load_management/newloadform.h
     src/load_management/newloadform.cpp
     src/load_management/newstreamform.h

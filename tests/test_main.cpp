@@ -4,6 +4,7 @@
 // Наборы тестов (реализованы в отдельных .cpp).
 int runSchemaTests();
 int runBundleTests();
+#include "test_load_rows_builder.h"
 
 int g_testFailures = 0;
 
@@ -14,6 +15,7 @@ int main(int argc, char *argv[])
 
     runSchemaTests();
     runBundleTests();
+    runLoadRowsBuilderTests();
 
     if (g_testFailures > 0) {
         qWarning().noquote() << "Провалено проверок:" << g_testFailures;

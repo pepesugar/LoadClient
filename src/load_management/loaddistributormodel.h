@@ -10,6 +10,13 @@ struct LoadRow {
     int disciplineId;
     int groupId;
     int hoursId;
+    int learningPlanId;
+    // Идентификатор объединения строк (0 — обычная строка вне объединения).
+    int bundleId;
+    // Признак строки-агрегатора объединённой строки (сводные часы по учебным планам).
+    bool isBundleSummary;
+    // Признак развёрнутого отображения объединённой строки (актуален для агрегатора).
+    bool isBundleExpanded;
     QString disciplineName;
     QString institute;
     int course;
