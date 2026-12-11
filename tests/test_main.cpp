@@ -3,6 +3,7 @@
 
 // Наборы тестов (реализованы в отдельных .cpp).
 int runSchemaTests();
+int runBundleTests();
 
 int g_testFailures = 0;
 
@@ -12,6 +13,7 @@ int main(int argc, char *argv[])
     QCoreApplication app(argc, argv);
 
     runSchemaTests();
+    runBundleTests();
 
     if (g_testFailures > 0) {
         qWarning().noquote() << "Провалено проверок:" << g_testFailures;

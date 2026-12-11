@@ -5,6 +5,7 @@
 #include <QStandardPaths>
 #include <QDir>
 #include <QFile>
+#include <QPair>
 #include <QSqlDatabase>
 #include <QVariant>
 
@@ -38,6 +39,13 @@ public:
                             const QList<int> &groupIds, const QList<int> &disciplineIds);
     bool deleteLectureStream(int streamId);
     bool setStreamExpanded(int streamId, bool expanded);
+    // Объединение строк общей нагрузки: rows — пары (discipline_id, group_id).
+    // Возвращает id объединения или 0 при отказе (текст причины — в errorText).
+    int createBundle(const QList<QPair<int, int>> &rows, QString *errorText = nullptr);
+    bool deleteBundle(int bundleId);
+    bool setBundleExpanded(int bundleId, bool expanded);
+    // Назначает преподавателя всем строкам объединения (lecturerId <= 0 — снимает).
+    bool setBundleLecturer(int bundleId, int lecturerId);
     int getOrCreateHours(double lectures, double seminars, double labs, double tests, double consult, double exam,
                          double total = 0, double review = 0, double self_study = 0, double individualClasses = 0);
 };

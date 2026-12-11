@@ -410,6 +410,140 @@ bool DbConnector::setStreamExpanded(int streamId, bool expanded)
                        {expanded ? 1 : 0, streamId});
 }
 
+// ---------------------------------------------------------------
+// Объединение строк общей нагрузки (LOAD_BUNDLE)
+// ---------------------------------------------------------------
+
+// Создаём объединение из строк общей нагрузки: проверяем валидность
+// (минимум две строки, одинаковые курс и семестр, строки свободны),
+// чистим «осиротевшие» объединения и пишем LOAD_BUNDLE + LOAD_BUNDLE_ITEM.
+int DbConnector::createBundle(const QList<QPair<int, int>> &rows, QString *errorText)
+{
+    if (errorText) errorText->clear();
+    if (rows.size() < 2) {
+        if (errorText) *errorText = QStringLiteral("Для объединения нужно выбрать минимум две строки.");
+        return 0;
+    }
+    if (!database.transaction()) {
+        if (errorText) *errorText = QStringLiteral("Не удалось начать транзакцию: %1.")
+                                         .arg(database.lastError().text());
+        return 0;
+    }
+
+    // Откат транзакции и запись причины отказа.
+    auto fail = [this, errorText](const QString &message) {
+        database.rollback();
+        if (errorText) *errorText = message;
+        return 0;
+    };
+
+    // Удаляем объединения, оставшиеся без строк (например, после удаления
+    // дисциплин или групп): их элементы чистятся каскадом вместе с ними.
+    if (!executeSafe("DELETE FROM LOAD_BUNDLE WHERE bundle_id NOT IN "
+                     "(SELECT bundle_id FROM LOAD_BUNDLE_ITEM GROUP BY bundle_id HAVING COUNT(*) >= 2);"))
+        return fail(QStringLiteral("Не удалось очистить пустые объединения: %1.")
+                        .arg(database.lastError().text()));
+
+    // Курс и семестр должны совпадать у всех объединяемых строк.
+    int course = 0, semester = 0;
+    bool hasReference = false;
+    for (const auto &row : rows) {
+        auto info = execute("SELECT course, semester FROM DISCIPLINE WHERE discipline_id = ?;",
+                            {row.first});
+        if (info.isEmpty())
+            return fail(QStringLiteral("Дисциплина не найдена."));
+        const int rowCourse = info.first()["course"].toInt();
+        const int rowSemester = info.first()["semester"].toInt();
+        if (!hasReference) {
+            course = rowCourse;
+            semester = rowSemester;
+            hasReference = true;
+        } else if (rowCourse != course || rowSemester != semester) {
+            return fail(QStringLiteral("Все объединяемые строки должны иметь одинаковые курс и семестр."));
+        }
+    }
+
+    // Строка не должна уже входить в другое объединение.
+    for (const auto &row : rows) {
+        if (!execute("SELECT 1 FROM LOAD_BUNDLE_ITEM WHERE discipline_id = ? AND group_id = ?;",
+                     {row.first, row.second}).isEmpty())
+            return fail(QStringLiteral("Строка уже входит в другое объединение."));
+    }
+
+    if (!executeSafe("INSERT INTO LOAD_BUNDLE (is_expanded) VALUES (0);"))
+        return fail(QStringLiteral("Не удалось создать объединение: %1.")
+                        .arg(database.lastError().text()));
+
+    auto idRows = execute("SELECT last_insert_rowid() AS bundle_id;");
+    if (idRows.isEmpty())
+        return fail(QStringLiteral("Не удалось создать объединение: %1.")
+                        .arg(database.lastError().text()));
+    const int bundleId = idRows.first()["bundle_id"].toInt();
+
+    for (const auto &row : rows) {
+        if (!executeSafe("INSERT INTO LOAD_BUNDLE_ITEM (bundle_id, discipline_id, group_id) "
+                         "VALUES (?, ?, ?);", {bundleId, row.first, row.second}))
+            return fail(QStringLiteral("Не удалось добавить строку в объединение: %1.")
+                            .arg(database.lastError().text()));
+    }
+
+    if (!database.commit())
+        return fail(QStringLiteral("Не удалось зафиксировать транзакцию: %1.")
+                        .arg(database.lastError().text()));
+    return bundleId;
+}
+
+// Снимаем объединение совсем: строки возвращаются в обычное состояние.
+bool DbConnector::deleteBundle(int bundleId)
+{
+    return bundleId > 0 &&
+           executeSafe("DELETE FROM LOAD_BUNDLE WHERE bundle_id = ?;", {bundleId});
+}
+
+// Переключаем объединение между свёрнутым (0) и развёрнутым (1) представлением.
+bool DbConnector::setBundleExpanded(int bundleId, bool expanded)
+{
+    return bundleId > 0 &&
+           executeSafe("UPDATE LOAD_BUNDLE SET is_expanded = ? WHERE bundle_id = ?;",
+                       {expanded ? 1 : 0, bundleId});
+}
+
+// Назначаем преподавателя сразу всем строкам объединения: перезаписываем LOAD
+// по парам (дисциплина, группа), часы берём из учебного плана дисциплины.
+bool DbConnector::setBundleLecturer(int bundleId, int lecturerId)
+{
+    if (bundleId <= 0) return false;
+    if (!database.transaction()) return false;
+
+    auto items = execute("SELECT bi.discipline_id, bi.group_id, d.hours AS hours_id "
+                         "FROM LOAD_BUNDLE_ITEM bi "
+                         "JOIN DISCIPLINE d ON d.discipline_id = bi.discipline_id "
+                         "WHERE bi.bundle_id = ?;", {bundleId});
+    if (items.isEmpty()) {
+        database.rollback();
+        return false;
+    }
+    for (const auto &item : items) {
+        if (!executeSafe("DELETE FROM LOAD WHERE discipline_id = ? AND group_id = ?;",
+                         {item["discipline_id"], item["group_id"]})) {
+            database.rollback();
+            return false;
+        }
+        if (lecturerId > 0 &&
+            !executeSafe("INSERT INTO LOAD (lecturer_id, group_id, discipline_id, hours_id) "
+                         "VALUES (?, ?, ?, ?);",
+                         {lecturerId, item["group_id"], item["discipline_id"], item["hours_id"]})) {
+            database.rollback();
+            return false;
+        }
+    }
+    if (!database.commit()) {
+        database.rollback();
+        return false;
+    }
+    return true;
+}
+
 QList<QVariantMap> DbConnector::execute(QString query)
 {
     // Выполняем SQL без параметров и преобразуем строки результата
