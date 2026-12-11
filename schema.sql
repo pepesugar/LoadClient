@@ -253,7 +253,7 @@ CREATE TABLE IF NOT EXISTS "ROLE" (
 );
 CREATE TABLE IF NOT EXISTS "SPECIALISATION" (
 	"specialisation_id"	INTEGER,
-	"code"	TEXT UNIQUE,
+	"code"	TEXT NOT NULL UNIQUE,
 	"name"	TEXT NOT NULL,
 	"level"	INTEGER,
 	"standard_number"	TEXT,
