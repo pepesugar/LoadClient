@@ -4,6 +4,38 @@
 #include <QBrush>
 #include <QColor>
 #include <QFont>
+#include <QGuiApplication>
+#include <QPainter>
+#include <QPixmap>
+#include <QStyleHints>
+
+namespace {
+
+// Значок разделённой пары: квадрат с закрашенной половиной.
+// У исходной строки закрашена левая половина, у дубликата — правая.
+QPixmap splitMarker(bool sourceRow)
+{
+    constexpr int size = 12;
+    QPixmap pixmap(size, size);
+    pixmap.fill(Qt::transparent);
+
+    QPainter painter(&pixmap);
+    painter.setRenderHint(QPainter::Antialiasing);
+    // Цвет подстраивается под тему, чтобы значок был виден и на светлом, и на тёмном фоне.
+    const bool dark = QGuiApplication::styleHints()->colorScheme() == Qt::ColorScheme::Dark;
+    const QColor color = dark ? QColor(0xE6EDF7) : QColor(0x1B2A4A);
+    painter.setPen(QPen(color, 1.2));
+    painter.drawRect(QRectF(1.5, 1.5, size - 3, size - 3));
+
+    constexpr double half = (size - 5) / 2.0;
+    const QRectF filled = sourceRow
+        ? QRectF(2.5, 2.5, half, size - 5)
+        : QRectF(2.5 + half, 2.5, half, size - 5);
+    painter.fillRect(filled, color);
+    return pixmap;
+}
+
+} // namespace
 
 // Инициализируем подключение к БД и русские заголовки колонок модели.
 LoadDistributorModel::LoadDistributorModel(QObject *parent)
@@ -85,6 +117,12 @@ QVariant LoadDistributorModel::data(const QModelIndex &index, int role) const
             return background;
         return QColor(0x1B2A4A);
     }
+    if (role == Qt::DecorationRole && index.column() == 0) {
+        // Значок неполноты: у разделённой исходной строки и у её дубликатов.
+        if (row.hasParts) return splitMarker(true);
+        if (row.isPart) return splitMarker(false);
+        return QVariant();
+    }
     if (role == Qt::ToolTipRole && index.column() == 0) {
         if (row.isBundleSummary) {
             return "Объединённая строка: часы просуммированы по учебным планам.\n"
@@ -92,6 +130,10 @@ QVariant LoadDistributorModel::data(const QModelIndex &index, int role) const
         }
         if (row.bundleId != 0)
             return QString("Часть объединённой строки «%1».").arg(row.disciplineName);
+        if (row.hasParts)
+            return "Строка разделена: часть часов вынесена в дубликаты под ней.";
+        if (row.isPart)
+            return "Дубликат строки: вынесенные часы. «Удалить» вернёт их исходной строке.";
         return QVariant();
     }
     // Пользовательские роли — идентификация объединения для прокси и команд окна.

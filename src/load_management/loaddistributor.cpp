@@ -1,4 +1,5 @@
 #include "loaddistributor.h"
+#include "loadsplitform.h"
 #include "newloadform.h"
 #include "universalentityform.h"
 #include <QHeaderView>
@@ -24,8 +25,7 @@ LoadDistributor::LoadDistributor(QString windowName, QWidget *parent) : QMdiSubW
     auto *addButton = new QPushButton("Добавить запись", container);
     editSideButton = new QPushButton("Редактировать", container);
     deleteSideButton = new QPushButton("Удалить", container);
-    // Кнопка «Размножить» пока без обработчика: разворачивание объединения делается
-    // кликом по треугольнику строки, позже кнопка получит другое назначение.
+    // «Размножить» делит часы выделенной строки между ней и новым дубликатом.
     splitStreamButton = new QPushButton("Размножить", container);
     mergeStreamButton = new QPushButton("Слить", container);
     unmergeStreamButton = new QPushButton("Разъединить", container);
@@ -55,6 +55,7 @@ LoadDistributor::LoadDistributor(QString windowName, QWidget *parent) : QMdiSubW
     connect(addButton, &QPushButton::clicked, this, &LoadDistributor::addData);
     connect(editSideButton, &QPushButton::clicked, this, &LoadDistributor::editData);
     connect(deleteSideButton, &QPushButton::clicked, this, &LoadDistributor::deleteData);
+    connect(splitStreamButton, &QPushButton::clicked, this, &LoadDistributor::splitRow);
     connect(mergeStreamButton, &QPushButton::clicked, this, &LoadDistributor::mergeStream);
     connect(unmergeStreamButton, &QPushButton::clicked, this, &LoadDistributor::unmergeStream);
     connect(refreshButton, &QPushButton::clicked, this, &LoadDistributor::get);
@@ -120,14 +121,17 @@ void LoadDistributor::prepareTable()
         auto *edit = menu.addAction("Редактировать");
         auto *remove = menu.addAction("Удалить");
         menu.addSeparator();
+        auto *split = menu.addAction("Размножить");
         auto *merge = menu.addAction("Слить");
         auto *unmerge = menu.addAction("Разъединить");
         edit->setEnabled(selected.size() == 1);
         remove->setEnabled(table->selectionModel()->hasSelection());
+        split->setEnabled(canSplitRow(selected));
         merge->setEnabled(canMergeRows(selected));
         unmerge->setEnabled(canUnmergeRows(selected));
         connect(edit, &QAction::triggered, this, &LoadDistributor::editData);
         connect(remove, &QAction::triggered, this, &LoadDistributor::deleteData);
+        connect(split, &QAction::triggered, this, &LoadDistributor::splitRow);
         connect(merge, &QAction::triggered, this, &LoadDistributor::mergeStream);
         connect(unmerge, &QAction::triggered, this, &LoadDistributor::unmergeStream);
         menu.exec(table->viewport()->mapToGlobal(pos));
@@ -154,6 +158,7 @@ void LoadDistributor::updateCommandState()
     bool hasSummary = false;
     for (const auto &row : selected) hasSummary = hasSummary || row.isBundleSummary;
     deleteSideButton->setEnabled(!selected.isEmpty() && !hasSummary);
+    splitStreamButton->setEnabled(canSplitRow(selected));
     mergeStreamButton->setEnabled(canMergeRows(selected));
     unmergeStreamButton->setEnabled(canUnmergeRows(selected));
 }
@@ -173,13 +178,47 @@ QList<LoadRow> LoadDistributor::selectedSourceRows() const
 bool LoadDistributor::canMergeRows(const QList<LoadRow> &selected) const
 {
     // Объединение выделенных обычных строк: не менее двух, одинаковые курс и семестр.
+    // Строки разделённой пары не объединяются: объединение хранит пары «дисциплина × группа».
     if (selected.size() < 2) return false;
     for (const auto &row : selected) {
-        if (row.bundleId != 0) return false;
+        if (row.bundleId != 0 || isSplitPairRow(row)) return false;
         if (row.course != selected.first().course || row.semester != selected.first().semester)
             return false;
     }
     return true;
+}
+
+bool LoadDistributor::isSplitPairRow(const LoadRow &row)
+{
+    return row.isPart || row.hasParts;
+}
+
+bool LoadDistributor::canSplitRow(const QList<LoadRow> &selected) const
+{
+    // Делить можно ровно одну строку вне объединения, у которой остались часы.
+    if (selected.size() != 1) return false;
+    const LoadRow &row = selected.first();
+    return row.bundleId == 0 && !row.isBundleSummary && row.total > 0;
+}
+
+void LoadDistributor::splitRow()
+{
+    const QList<LoadRow> selected = selectedSourceRows();
+    if (!canSplitRow(selected)) return;
+
+    const LoadRow row = selected.first();
+    LoadSplitForm form(row, this);
+    if (form.exec() != QDialog::Accepted) return;
+
+    QString errorText;
+    const int partId = conn->createLoadPart(row.disciplineId, row.groupId, row.partId,
+                                            form.takenHours(), &errorText);
+    if (partId == 0) {
+        QMessageBox::warning(this, "Размножение строки",
+                             errorText.isEmpty() ? "Не удалось размножить строку." : errorText);
+        return;
+    }
+    get();
 }
 
 bool LoadDistributor::canUnmergeRows(const QList<LoadRow> &selected) const
@@ -280,7 +319,7 @@ void LoadDistributor::editData()
             // Строка внутри объединения: меняем преподавателя только у неё.
             if (!conn->executeSafe("BEGIN TRANSACTION;")) return;
             success = conn->executeSafe(
-                "DELETE FROM LOAD WHERE discipline_id = ? AND group_id = ?;",
+                "DELETE FROM LOAD WHERE discipline_id = ? AND group_id = ? AND part_id IS NULL;",
                 {row.disciplineId, row.groupId});
             if (success && lecturerId > 0) {
                 success = conn->executeSafe(
@@ -290,6 +329,39 @@ void LoadDistributor::editData()
             if (success) conn->execute("COMMIT;");
             else conn->execute("ROLLBACK;");
         }
+        if (!success)
+            QMessageBox::warning(this, "Редактирование нагрузки", "Не удалось сохранить изменения.");
+        get();
+        return;
+    }
+
+    // Строка разделённой пары: меняется только преподаватель, часы зафиксированы размножением.
+    if (isSplitPairRow(row)) {
+        QList<FieldInfo> fields = {
+            {"Преподаватель:", FieldType::List, lecturerNames, lecturerIds, row.lecturerId}
+        };
+        UniversalEntityForm form(fields, "Редактирование нагрузки", this);
+        if (form.exec() != QDialog::Accepted) return;
+
+        const int lecturerId = form.getValues().value(0).toInt();
+        if (!conn->executeSafe("BEGIN TRANSACTION;")) return;
+        bool success = row.isPart
+            ? conn->executeSafe("DELETE FROM LOAD WHERE discipline_id = ? AND group_id = ? AND part_id = ?;",
+                                {row.disciplineId, row.groupId, row.partId})
+            : conn->executeSafe("DELETE FROM LOAD WHERE discipline_id = ? AND group_id = ? AND part_id IS NULL;",
+                                {row.disciplineId, row.groupId});
+        if (success && lecturerId > 0) {
+            // У дубликата запись нагрузки привязана к части, у исходной строки части нет.
+            success = row.isPart
+                ? conn->executeSafe(
+                      "INSERT INTO LOAD (lecturer_id, group_id, discipline_id, hours_id, part_id) VALUES (?, ?, ?, ?, ?);",
+                      {lecturerId, row.groupId, row.disciplineId, row.hoursId, row.partId})
+                : conn->executeSafe(
+                      "INSERT INTO LOAD (lecturer_id, group_id, discipline_id, hours_id) VALUES (?, ?, ?, ?);",
+                      {lecturerId, row.groupId, row.disciplineId, row.hoursId});
+        }
+        if (success) conn->execute("COMMIT;");
+        else conn->execute("ROLLBACK;");
         if (!success)
             QMessageBox::warning(this, "Редактирование нагрузки", "Не удалось сохранить изменения.");
         get();
@@ -337,7 +409,7 @@ void LoadDistributor::editData()
 
     if (!conn->executeSafe("BEGIN TRANSACTION;")) return;
     bool success = conn->executeSafe(
-        "DELETE FROM LOAD WHERE discipline_id = ? AND group_id = ?;",
+        "DELETE FROM LOAD WHERE discipline_id = ? AND group_id = ? AND part_id IS NULL;",
         {row.disciplineId, row.groupId});
     if (success && lecturerId > 0) {
         success = conn->executeSafe(
@@ -355,35 +427,39 @@ void LoadDistributor::deleteData()
     if (selectedRows.isEmpty()) return;
 
     const auto data = m_customModel->dataList();
+    QList<LoadRow> selected;
     for (const auto &proxyIndex : selectedRows) {
         const QModelIndex sourceIndex = proxyModel->mapToSource(proxyIndex);
-        if (sourceIndex.isValid() && data.at(sourceIndex.row()).isBundleSummary) {
+        if (!sourceIndex.isValid()) continue;
+        const LoadRow &row = data.at(sourceIndex.row());
+        if (row.isBundleSummary) {
             QMessageBox::warning(this, "Удаление",
                                  "Удалять объединённую строку нельзя. Используйте «Разъединить», "
                                  "чтобы вернуть исходные строки.");
             return;
         }
+        selected.append(row);
     }
+    if (selected.isEmpty()) return;
 
     const auto reply = QMessageBox::question(
         this, "Подтверждение",
-        QString("Удалить выбранные записи нагрузки (%1)?").arg(selectedRows.size()),
+        QString("Удалить выбранные записи нагрузки (%1)?").arg(selected.size()),
         QMessageBox::Yes | QMessageBox::No);
     if (reply != QMessageBox::Yes) return;
 
-    QList<QPair<int, int>> recordsToDelete;
-    for (const auto &proxyIndex : selectedRows) {
-        const QModelIndex sourceIndex = proxyModel->mapToSource(proxyIndex);
-        if (!sourceIndex.isValid()) continue;
-        const LoadRow &row = m_customModel->dataList().at(sourceIndex.row());
-        recordsToDelete.append({row.disciplineId, row.groupId});
-    }
-
     conn->execute("BEGIN TRANSACTION;");
     bool success = true;
-    for (const auto &pair : recordsToDelete) {
-        success = success && conn->executeSafe(
-            "DELETE FROM LOAD WHERE discipline_id = ? AND group_id = ?;", {pair.first, pair.second});
+    for (const LoadRow &row : selected) {
+        if (row.isPart) {
+            // Удаление дубликата: его часы возвращаются в исходную строку.
+            success = success && conn->deleteLoadPart(row.partId);
+        } else {
+            // У исходной строки удаляется только её собственная запись нагрузки.
+            success = success && conn->executeSafe(
+                "DELETE FROM LOAD WHERE discipline_id = ? AND group_id = ? AND part_id IS NULL;",
+                {row.disciplineId, row.groupId});
+        }
     }
     if (success) conn->execute("COMMIT;");
     else conn->execute("ROLLBACK;");
