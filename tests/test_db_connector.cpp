@@ -31,6 +31,7 @@ int runSchemaTests()
     check(names.contains("LOAD_STREAM"), "таблица LOAD_STREAM создана");
     check(names.contains("LOAD_BUNDLE"), "таблица LOAD_BUNDLE создана");
     check(names.contains("LOAD_BUNDLE_ITEM"), "таблица LOAD_BUNDLE_ITEM создана");
+    check(names.contains("LOAD_PART"), "таблица LOAD_PART создана");
 
     // Миграция колонок: is_expanded должна быть в LOAD_STREAM.
     auto streamColumns = db->execute("PRAGMA table_info(LOAD_STREAM);");
@@ -39,6 +40,20 @@ int runSchemaTests()
         if (col["name"].toString() == "is_expanded")
             hasExpanded = true;
     check(hasExpanded, "LOAD_STREAM.is_expanded существует");
+
+    // Колонка LOAD.part_id ссылается на часть строки с каскадным удалением.
+    bool hasPartId = false;
+    for (const auto &col : db->execute("PRAGMA table_info(LOAD);"))
+        if (col["name"].toString() == "part_id")
+            hasPartId = true;
+    check(hasPartId, "LOAD.part_id существует");
+    bool partCascade = false;
+    for (const auto &fkRow : db->execute("PRAGMA foreign_key_list(LOAD);"))
+        if (fkRow["from"].toString() == "part_id"
+            && fkRow["table"].toString() == "LOAD_PART"
+            && fkRow["on_delete"].toString() == "CASCADE")
+            partCascade = true;
+    check(partCascade, "LOAD.part_id ссылается на LOAD_PART с ON DELETE CASCADE");
 
     // foreign_keys обязателен на уровне соединения.
     auto fk = db->execute("PRAGMA foreign_keys;");

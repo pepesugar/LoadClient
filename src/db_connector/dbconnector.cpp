@@ -188,6 +188,12 @@ void DbConnector::createSchema()
         "FOREIGN KEY(financing_id) REFERENCES FINANCING_SOURCES(financing_id), "
         "FOREIGN KEY(post_id) REFERENCES POSTS(post_id), FOREIGN KEY(power_id) REFERENCES POWERS(power_id), "
         "FOREIGN KEY(title_id) REFERENCES TITLES(title_id), FOREIGN KEY(user_id) REFERENCES \"USER\"(user_id));",
+        "CREATE TABLE IF NOT EXISTS LOAD_PART ("
+        "part_id INTEGER PRIMARY KEY AUTOINCREMENT, discipline_id INTEGER NOT NULL, group_id INTEGER NOT NULL, "
+        "hours_id INTEGER NOT NULL, "
+        "FOREIGN KEY(discipline_id) REFERENCES DISCIPLINE(discipline_id) ON DELETE CASCADE, "
+        "FOREIGN KEY(group_id) REFERENCES \"GROUP\"(group_id) ON DELETE CASCADE, "
+        "FOREIGN KEY(hours_id) REFERENCES HOURS(hours_id));",
         "CREATE TABLE IF NOT EXISTS LOAD ("
         "load_id INTEGER PRIMARY KEY AUTOINCREMENT, lecturer_id INTEGER NOT NULL, group_id INTEGER NOT NULL, "
         "discipline_id INTEGER NOT NULL, is_duplicate INTEGER DEFAULT 0, hours_id INTEGER, work_type TEXT, "
@@ -301,6 +307,14 @@ void DbConnector::createSchema()
         !addColumn("LOAD_STREAM", "lecturer_id", "INTEGER") ||
         !addColumn("LOAD_STREAM", "name", "TEXT NOT NULL DEFAULT ''")) {
         qWarning() << "Ошибка миграции потоков";
+        database.rollback();
+        return;
+    }
+
+    // Запись LOAD относится либо к исходной строке пары «дисциплина × группа»
+    // (part_id IS NULL), либо к одному из её дубликатов.
+    if (!addColumn("LOAD", "part_id", "INTEGER REFERENCES LOAD_PART(part_id) ON DELETE CASCADE")) {
+        qWarning() << "Ошибка миграции колонки LOAD.part_id";
         database.rollback();
         return;
     }

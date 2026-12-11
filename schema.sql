@@ -132,6 +132,16 @@ CREATE TABLE IF NOT EXISTS "LESSON_TYPE" (
 	"lesson_type_name"	TEXT NOT NULL UNIQUE,
 	PRIMARY KEY("lesson_type_id" AUTOINCREMENT)
 );
+CREATE TABLE IF NOT EXISTS "LOAD_PART" (
+	"part_id"	INTEGER,
+	"discipline_id"	INTEGER NOT NULL,
+	"group_id"	INTEGER NOT NULL,
+	"hours_id"	INTEGER NOT NULL,
+	PRIMARY KEY("part_id" AUTOINCREMENT),
+	FOREIGN KEY("discipline_id") REFERENCES "DISCIPLINE"("discipline_id") ON DELETE CASCADE,
+	FOREIGN KEY("group_id") REFERENCES "GROUP"("group_id") ON DELETE CASCADE,
+	FOREIGN KEY("hours_id") REFERENCES "HOURS"("hours_id")
+);
 CREATE TABLE IF NOT EXISTS "LOAD" (
 	"load_id"	INTEGER,
 	"lecturer_id"	INTEGER NOT NULL,
@@ -141,11 +151,13 @@ CREATE TABLE IF NOT EXISTS "LOAD" (
 	"hours_id"	INTEGER,
 	"work_type"	TEXT,
 	"allocated_hours"	REAL,
+	"part_id"	INTEGER,
 	PRIMARY KEY("load_id" AUTOINCREMENT),
 	FOREIGN KEY("discipline_id") REFERENCES "DISCIPLINE"("discipline_id"),
 	FOREIGN KEY("group_id") REFERENCES "GROUP"("group_id"),
 	FOREIGN KEY("hours_id") REFERENCES "HOURS"("hours_id"),
-	FOREIGN KEY("lecturer_id") REFERENCES "LECTURER"("lecturer_id")
+	FOREIGN KEY("lecturer_id") REFERENCES "LECTURER"("lecturer_id"),
+	FOREIGN KEY("part_id") REFERENCES "LOAD_PART"("part_id") ON DELETE CASCADE
 );
 CREATE TABLE IF NOT EXISTS "LOAD_BUNDLE" (
 	"bundle_id"	INTEGER,
