@@ -17,6 +17,12 @@ struct LoadRow {
     bool isBundleSummary;
     // Признак развёрнутого отображения объединённой строки (актуален для агрегатора).
     bool isBundleExpanded;
+    // Идентификатор строки-дубликата (LOAD_PART.part_id); 0 — исходная строка пары «дисциплина × группа».
+    int partId = 0;
+    // Признак строки-дубликата, отделённой от исходной строки операцией «Размножить».
+    bool isPart = false;
+    // Признак разделённой исходной строки: у неё есть дубликаты, их часы вычтены из показываемых.
+    bool hasParts = false;
     QString disciplineName;
     QString institute;
     int course;

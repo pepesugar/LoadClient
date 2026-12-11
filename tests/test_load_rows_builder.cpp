@@ -33,6 +33,20 @@ LoadRow baseRow(int bundleId, bool expanded, int planId, int discId, int groupId
     row.total = total;
     row.lecturerId = lecturerId;
     row.lecturerName = fio;
+    row.partId = 0;
+    row.isPart = false;
+    row.hasParts = false;
+    return row;
+}
+
+// Строка-дубликат, созданная операцией «Размножить»: вынесенные часы пары (дисциплина, группа).
+LoadRow partRow(int partId, int discId, int groupId, double lectures, double labs, double total,
+                int lecturerId, const QString &fio)
+{
+    LoadRow row = baseRow(0, false, 1, discId, groupId, lectures, total, lecturerId, fio);
+    row.labs = labs;
+    row.partId = partId;
+    row.isPart = true;
     return row;
 }
 
@@ -99,4 +113,54 @@ void runLoadRowsBuilderTests()
     check(display.size() == 1, "осиротевшее объединение даёт одну строку");
     check(display[0].bundleId == 0 && !display[0].isBundleSummary,
           "осиротевшее объединение отображается как обычная строка");
+
+    // 7. applyParts: часы дубликата вычитаются из исходной строки, дубликат идёт следом.
+    //    План: лекции 36, лабораторные 18 (всего 54); в дубликат вынесены лабораторные 18.
+    QList<LoadRow> base;
+    base.append(baseRow(0, false, 1, 10, 101, 36.0, 36.0, 5, "Иванов И. И."));
+    base.last().labs = 18.0;
+    base.last().total = 54.0;
+    QList<LoadRow> parts;
+    parts.append(partRow(1, 10, 101, 0.0, 18.0, 18.0, 0, ""));
+    QList<LoadRow> rows = LoadRowsBuilder::applyParts(base, parts);
+    check(rows.size() == 2, "дубликат добавляет одну строку к исходной");
+    check(rows[0].hasParts && !rows[0].isPart && rows[0].partId == 0, "исходная строка помечена как разделённая");
+    check(rows[0].lectures == 36.0, "лекции исходной строки не изменились");
+    check(rows[0].labs == 0.0, "лабораторные исходной строки вынесены в дубликат");
+    check(rows[0].total == 36.0, "всего исходной строки пересчитано");
+    check(rows[1].isPart && rows[1].partId == 1 && !rows[1].hasParts, "дубликат помечен и идентифицирован");
+    check(rows[1].labs == 18.0 && rows[1].total == 18.0, "часы дубликата равны вынесенным");
+
+    // 8. applyParts: несколько дубликатов упорядочиваются по созданию, часы исходной — план минус сумма.
+    parts.clear();
+    parts.append(partRow(3, 10, 101, 10.0, 0.0, 10.0, 7, "Сидоров С. С."));
+    parts.append(partRow(1, 10, 101, 18.0, 0.0, 18.0, 6, "Петров П. П."));
+    rows = LoadRowsBuilder::applyParts(base, parts);
+    check(rows.size() == 3, "два дубликата дают три строки");
+    check(rows[1].partId == 1 && rows[2].partId == 3, "дубликаты идут в порядке создания");
+    check(rows[0].lectures == 8.0, "лекции исходной строки: 36 − 18 − 10");
+    check(rows[0].labs == 18.0 && rows[0].total == 26.0, "лабораторные остались в исходной строке");
+
+    // 9. applyParts: погрешность вычитания не даёт отрицательных и «хвостатых» часов.
+    QList<LoadRow> fractional;
+    fractional.append(baseRow(0, false, 1, 11, 102, 10.1, 10.1, 0, ""));
+    QList<LoadRow> fractionalParts;
+    fractionalParts.append(partRow(1, 11, 102, 3.3, 0.0, 3.3, 0, ""));
+    fractionalParts.append(partRow(2, 11, 102, 6.8, 0.0, 6.8, 0, ""));
+    rows = LoadRowsBuilder::applyParts(fractional, fractionalParts);
+    check(rows[0].lectures == 0.0, "10.1 − 3.3 − 6.8 даёт ровно ноль");
+    check(rows[0].total == 0.0, "всего исходной строки обнуляется вместе с часами");
+
+    // 10. applyParts: без дубликатов строки не меняются.
+    fractionalParts.clear();
+    rows = LoadRowsBuilder::applyParts(base, fractionalParts);
+    check(rows.size() == 1 && !rows[0].hasParts && !rows[0].isPart, "без дубликатов строка остаётся обычной");
+    check(rows[0].labs == 18.0 && rows[0].total == 54.0, "без дубликатов часы не меняются");
+
+    // 11. applyParts: дубликат без исходной строки не пропадает, а встаёт в конец списка.
+    parts.clear();
+    parts.append(partRow(5, 99, 999, 4.0, 0.0, 4.0, 0, ""));
+    rows = LoadRowsBuilder::applyParts(base, parts);
+    check(rows.size() == 2 && rows[1].partId == 5 && rows[1].isPart, "дубликат без исходной строки добавлен в конец");
+    check(!rows[0].hasParts && rows[0].total == 54.0, "чужой дубликат не влияет на другие строки");
 }

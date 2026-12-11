@@ -91,7 +91,8 @@ QVariant LoadDistributorModel::data(const QModelIndex &index, int role) const
                    "Клик по стрелке — развернуть/свернуть, «Разъединить» — отменить объединение.";
         }
         if (row.bundleId != 0)
-            return QString("Часть объединённой строки «%1».").arg(row.disciplineName);        return QVariant();
+            return QString("Часть объединённой строки «%1».").arg(row.disciplineName);
+        return QVariant();
     }
     // Пользовательские роли — идентификация объединения для прокси и команд окна.
     if (role == BundleIdRole) return row.bundleId;
@@ -131,7 +132,7 @@ void LoadDistributorModel::refresh()
         "JOIN HOURS h ON d.hours = h.hours_id "
         "JOIN LEARNING_PLAN lp ON d.learning_plan = lp.lp_id "
         "JOIN SPECIALISATION s ON lp.specialisation = s.specialisation_id "
-        "LEFT JOIN LOAD l ON l.discipline_id = d.discipline_id AND l.group_id = g.group_id "
+        "LEFT JOIN LOAD l ON l.discipline_id = d.discipline_id AND l.group_id = g.group_id AND l.part_id IS NULL "
         "LEFT JOIN LECTURER lec ON l.lecturer_id = lec.lecturer_id "
         "LEFT JOIN USER u ON lec.user_id = u.user_id "
         "LEFT JOIN DEPARTMENT dep ON lec.department_id = dep.department_id "
@@ -150,6 +151,9 @@ void LoadDistributorModel::refresh()
         row.bundleId = res["bundle_id"].toInt();
         row.isBundleSummary = false;
         row.isBundleExpanded = res["bundle_expanded"].toInt() != 0;
+        row.partId = 0;
+        row.isPart = false;
+        row.hasParts = false;
         row.disciplineName = res["discipline_name"].toString();
         row.institute = res["institute"].toString();
         row.course = res["course"].toInt();
@@ -167,8 +171,57 @@ void LoadDistributorModel::refresh()
         m_data.append(row);
     }
 
-    // Перестраиваем отображение: свёрнутые объединения — одной сводной строкой,
-    // развёрнутые — агрегатором с исходными строками.
+    // Строки-дубликаты, созданные операцией «Размножить»: их часы вынесены из исходной строки.
+    QString partsQuery =
+        "SELECT p.part_id, p.discipline_id, d.discipline_name, dep.institute, d.course, d.semester, "
+        "p.group_id, g.name as group_name, h.hours_id, h.lectures, h.seminars, h.labs, h.tests, h.consult, h.exam, "
+        "(h.lectures + h.seminars + h.labs + h.tests + h.consult + h.exam) as total_hours, "
+        "l.lecturer_id, u.surname || ' ' || u.name || ' ' || IFNULL(u.third_name, '') as lecturer_fio, "
+        "lp.lp_id as learning_plan_id "
+        "FROM LOAD_PART p "
+        "JOIN DISCIPLINE d ON d.discipline_id = p.discipline_id "
+        "JOIN \"GROUP\" g ON g.group_id = p.group_id "
+        "JOIN HOURS h ON p.hours_id = h.hours_id "
+        "JOIN LEARNING_PLAN lp ON d.learning_plan = lp.lp_id "
+        "LEFT JOIN LOAD l ON l.discipline_id = p.discipline_id AND l.group_id = p.group_id AND l.part_id = p.part_id "
+        "LEFT JOIN LECTURER lec ON l.lecturer_id = lec.lecturer_id "
+        "LEFT JOIN USER u ON lec.user_id = u.user_id "
+        "LEFT JOIN DEPARTMENT dep ON lec.department_id = dep.department_id "
+        "ORDER BY p.part_id";
+
+    QList<LoadRow> partRows;
+    for (const auto& res : m_db->execute(partsQuery)) {
+        LoadRow row;
+        row.disciplineId = res["discipline_id"].toInt();
+        row.groupId = res["group_id"].toInt();
+        row.hoursId = res["hours_id"].toInt();
+        row.learningPlanId = res["learning_plan_id"].toInt();
+        row.bundleId = 0;
+        row.isBundleSummary = false;
+        row.isBundleExpanded = false;
+        row.partId = res["part_id"].toInt();
+        row.isPart = true;
+        row.hasParts = false;
+        row.disciplineName = res["discipline_name"].toString();
+        row.institute = res["institute"].toString();
+        row.course = res["course"].toInt();
+        row.semester = res["semester"].toInt();
+        row.groupName = res["group_name"].toString();
+        row.lectures = res["lectures"].toDouble();
+        row.seminars = res["seminars"].toDouble();
+        row.labs = res["labs"].toDouble();
+        row.tests = res["tests"].toDouble();
+        row.consult = res["consult"].toDouble();
+        row.exam = res["exam"].toDouble();
+        row.total = res["total_hours"].toDouble();
+        row.lecturerId = res["lecturer_id"].toInt();
+        row.lecturerName = res["lecturer_fio"].toString().trimmed();
+        partRows.append(row);
+    }
+
+    // Перестраиваем отображение: дубликаты встают под исходными строками с пересчётом часов,
+    // свёрнутые объединения — одной сводной строкой, развёрнутые — агрегатором с исходными строками.
+    m_data = LoadRowsBuilder::applyParts(m_data, partRows);
     m_data = LoadRowsBuilder::buildDisplayRows(m_data);
 
     endResetModel();
