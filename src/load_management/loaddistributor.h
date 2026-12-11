@@ -29,17 +29,70 @@ public:
 protected:
     bool filterAcceptsRow(int sourceRow, const QModelIndex &sourceParent) const override
     {
+        if (m_filters.isEmpty()) return true;
+
+        // У объединённых строк проверяем агрегатор и его исходные строки вместе:
+        // агрегатор виден, если подошёл он сам или любая его строка,
+        // а строки объединения показываются только вместе с агрегатором.
+        const QModelIndex idx = sourceModel()->index(sourceRow, 0, sourceParent);
+        const int bundleId = idx.data(LoadDistributorModel::BundleIdRole).toInt();
+        if (bundleId == 0)
+            return matchesAllFilters(sourceRow, sourceParent);
+
+        const int summaryRow = findSummaryRow(bundleId, sourceParent);
+        if (summaryRow < 0)
+            return matchesAllFilters(sourceRow, sourceParent);
+
+        return matchesAllFilters(summaryRow, sourceParent) || bundleHasMatchingItem(bundleId, sourceParent);
+    }
+
+private:
+    // Проверка строки по всем активным поколоночным фильтрам.
+    bool matchesAllFilters(int sourceRow, const QModelIndex &sourceParent) const
+    {
         for (auto it = m_filters.cbegin(); it != m_filters.cend(); ++it) {
             if (it.value().isEmpty()) continue;
             const QModelIndex index = sourceModel()->index(sourceRow, it.key(), sourceParent);
-            if (!sourceModel()->data(index).toString().contains(it.value(), Qt::CaseInsensitive)) {
+            QString text = sourceModel()->data(index).toString();
+            // Снимаем маркер раскрытия объединения, чтобы фильтр по дисциплине работал как обычно.
+            if (text.startsWith("▸ ") || text.startsWith("▾ "))
+                text = text.mid(2);
+            if (!text.contains(it.value(), Qt::CaseInsensitive)) {
                 return false;
             }
         }
         return true;
     }
 
-private:
+    // Поиск строки-агрегатора объединения в исходной модели.
+    int findSummaryRow(int bundleId, const QModelIndex &sourceParent) const
+    {
+        const int rowCount = sourceModel()->rowCount();
+        for (int row = 0; row < rowCount; ++row) {
+            const QModelIndex idx = sourceModel()->index(row, 0, sourceParent);
+            if (idx.data(LoadDistributorModel::BundleIdRole).toInt() == bundleId
+                && idx.data(LoadDistributorModel::BundleSummaryRole).toBool()) {
+                return row;
+            }
+        }
+        return -1;
+    }
+
+    // Есть ли среди исходных строк объединения та, что подходит под фильтры.
+    bool bundleHasMatchingItem(int bundleId, const QModelIndex &sourceParent) const
+    {
+        const int rowCount = sourceModel()->rowCount();
+        for (int row = 0; row < rowCount; ++row) {
+            const QModelIndex idx = sourceModel()->index(row, 0, sourceParent);
+            if (idx.data(LoadDistributorModel::BundleIdRole).toInt() == bundleId
+                && !idx.data(LoadDistributorModel::BundleSummaryRole).toBool()
+                && matchesAllFilters(row, sourceParent)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     QMap<int, QString> m_filters;
 };
 
@@ -57,6 +110,12 @@ private slots:
     void addData();
     void editData();
     void deleteData();
+    // Разворачивает свёрнутое объединение на исходные строки («Размножить»).
+    void splitStream();
+    // Объединяет выделенные строки («Слить») или сворачивает развёрнутое объединение.
+    void mergeStream();
+    // Отменяет объединение («Разъединить»), возвращая исходные строки.
+    void unmergeStream();
 
 private:
     DbConnector* conn;
@@ -75,10 +134,19 @@ private:
     QPushButton* deleteSideButton;
     QPushButton* splitStreamButton;
     QPushButton* mergeStreamButton;
+    QPushButton* unmergeStreamButton;
 
     void prepareTable();
     void updateCommandState();
     void clearFilters();
+    // Строки исходной модели, соответствующие текущему выделению таблицы.
+    QList<LoadRow> selectedSourceRows() const;
+    // Доступность операций по выделению: одна свёрнутая строка-агрегатор /
+    // не менее двух обычных строк с одинаковыми курсом и семестром (или одна развёрнутая) /
+    // строки одного объединения.
+    bool canSplitRows(const QList<LoadRow> &selected) const;
+    bool canMergeRows(const QList<LoadRow> &selected) const;
+    bool canUnmergeRows(const QList<LoadRow> &selected) const;
     bool eventFilter(QObject *watched, QEvent *event) override;
 };
 

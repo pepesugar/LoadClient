@@ -25,12 +25,14 @@ LoadDistributor::LoadDistributor(QString windowName, QWidget *parent) : QMdiSubW
     deleteSideButton = new QPushButton("Удалить", container);
     splitStreamButton = new QPushButton("Размножить", container);
     mergeStreamButton = new QPushButton("Слить", container);
+    unmergeStreamButton = new QPushButton("Разъединить", container);
     auto *refreshButton = new QPushButton("Обновить", container);
 
     editSideButton->setEnabled(false);
     deleteSideButton->setEnabled(false);
     splitStreamButton->setEnabled(false);
     mergeStreamButton->setEnabled(false);
+    unmergeStreamButton->setEnabled(false);
 
     commandLayout = new QHBoxLayout();
     commandLayout->addWidget(addButton);
@@ -38,6 +40,7 @@ LoadDistributor::LoadDistributor(QString windowName, QWidget *parent) : QMdiSubW
     commandLayout->addWidget(deleteSideButton);
     commandLayout->addWidget(splitStreamButton);
     commandLayout->addWidget(mergeStreamButton);
+    commandLayout->addWidget(unmergeStreamButton);
     commandLayout->addWidget(refreshButton);
     commandLayout->addStretch();
     mainLayout->addLayout(commandLayout);
@@ -49,6 +52,9 @@ LoadDistributor::LoadDistributor(QString windowName, QWidget *parent) : QMdiSubW
     connect(addButton, &QPushButton::clicked, this, &LoadDistributor::addData);
     connect(editSideButton, &QPushButton::clicked, this, &LoadDistributor::editData);
     connect(deleteSideButton, &QPushButton::clicked, this, &LoadDistributor::deleteData);
+    connect(splitStreamButton, &QPushButton::clicked, this, &LoadDistributor::splitStream);
+    connect(mergeStreamButton, &QPushButton::clicked, this, &LoadDistributor::mergeStream);
+    connect(unmergeStreamButton, &QPushButton::clicked, this, &LoadDistributor::unmergeStream);
     connect(refreshButton, &QPushButton::clicked, this, &LoadDistributor::get);
     connect(table->selectionModel(), &QItemSelectionModel::selectionChanged,
             this, &LoadDistributor::updateCommandState);
@@ -106,13 +112,24 @@ void LoadDistributor::prepareTable()
             table->selectionModel()->select(index, QItemSelectionModel::ClearAndSelect | QItemSelectionModel::Rows);
         }
         table->setCurrentIndex(index);
+        const QList<LoadRow> selected = selectedSourceRows();
         QMenu menu(this);
         auto *edit = menu.addAction("Редактировать");
         auto *remove = menu.addAction("Удалить");
-        edit->setEnabled(table->selectionModel()->selectedRows().size() == 1);
+        menu.addSeparator();
+        auto *split = menu.addAction("Размножить");
+        auto *merge = menu.addAction("Слить");
+        auto *unmerge = menu.addAction("Разъединить");
+        edit->setEnabled(selected.size() == 1);
         remove->setEnabled(table->selectionModel()->hasSelection());
+        split->setEnabled(canSplitRows(selected));
+        merge->setEnabled(canMergeRows(selected));
+        unmerge->setEnabled(canUnmergeRows(selected));
         connect(edit, &QAction::triggered, this, &LoadDistributor::editData);
         connect(remove, &QAction::triggered, this, &LoadDistributor::deleteData);
+        connect(split, &QAction::triggered, this, &LoadDistributor::splitStream);
+        connect(merge, &QAction::triggered, this, &LoadDistributor::mergeStream);
+        connect(unmerge, &QAction::triggered, this, &LoadDistributor::unmergeStream);
         menu.exec(table->viewport()->mapToGlobal(pos));
     });
 }
@@ -131,9 +148,60 @@ void LoadDistributor::addData()
 
 void LoadDistributor::updateCommandState()
 {
-    const QList<QModelIndex> selected = table->selectionModel()->selectedRows();
+    const QList<LoadRow> selected = selectedSourceRows();
     editSideButton->setEnabled(selected.size() == 1);
-    deleteSideButton->setEnabled(!selected.isEmpty());
+    // Удаление недоступно, если среди выделенных есть строка-агрегатор объединения (см. TODO.md).
+    bool hasSummary = false;
+    for (const auto &row : selected) hasSummary = hasSummary || row.isBundleSummary;
+    deleteSideButton->setEnabled(!selected.isEmpty() && !hasSummary);
+    splitStreamButton->setEnabled(canSplitRows(selected));
+    mergeStreamButton->setEnabled(canMergeRows(selected));
+    unmergeStreamButton->setEnabled(canUnmergeRows(selected));
+}
+
+QList<LoadRow> LoadDistributor::selectedSourceRows() const
+{
+    QList<LoadRow> rows;
+    const auto data = m_customModel->dataList();
+    for (const auto &proxyIndex : table->selectionModel()->selectedRows()) {
+        const QModelIndex sourceIndex = proxyModel->mapToSource(proxyIndex);
+        if (sourceIndex.isValid() && sourceIndex.row() < data.size())
+            rows.append(data.at(sourceIndex.row()));
+    }
+    return rows;
+}
+
+bool LoadDistributor::canSplitRows(const QList<LoadRow> &selected) const
+{
+    // Размножить: выделена одна свёрнутая строка-агрегатор.
+    return selected.size() == 1 && selected.first().isBundleSummary && !selected.first().isBundleExpanded;
+}
+
+bool LoadDistributor::canMergeRows(const QList<LoadRow> &selected) const
+{
+    // Слить на развёрнутом объединении сворачивает его обратно.
+    if (selected.size() == 1 && selected.first().isBundleSummary && selected.first().isBundleExpanded)
+        return true;
+    // Объединение выделенных обычных строк: не менее двух, одинаковые курс и семестр.
+    if (selected.size() < 2) return false;
+    for (const auto &row : selected) {
+        if (row.bundleId != 0) return false;
+        if (row.course != selected.first().course || row.semester != selected.first().semester)
+            return false;
+    }
+    return true;
+}
+
+bool LoadDistributor::canUnmergeRows(const QList<LoadRow> &selected) const
+{
+    // Разъединить: выделены строки одного объединения (агрегатор и/или его строки).
+    if (selected.isEmpty()) return false;
+    const int bundleId = selected.first().bundleId;
+    if (bundleId == 0) return false;
+    for (const auto &row : selected) {
+        if (row.bundleId != bundleId) return false;
+    }
+    return true;
 }
 
 void LoadDistributor::clearFilters()
@@ -180,6 +248,39 @@ void LoadDistributor::editData()
     for (const auto &lecturer : lecturers) {
         lecturerNames << lecturer["fio"].toString();
         lecturerIds << lecturer["lecturer_id"];
+    }
+
+    // Внутри объединения меняется только преподаватель: состав строк фиксируется объединением.
+    if (row.bundleId != 0) {
+        QList<FieldInfo> fields = {
+            {"Преподаватель:", FieldType::List, lecturerNames, lecturerIds, row.lecturerId}
+        };
+        UniversalEntityForm form(fields, "Редактирование нагрузки", this);
+        if (form.exec() != QDialog::Accepted) return;
+
+        const int lecturerId = form.getValues().value(0).toInt();
+        bool success = true;
+        if (row.isBundleSummary) {
+            // Назначаем преподавателя всем строкам объединения.
+            success = conn->setBundleLecturer(row.bundleId, lecturerId);
+        } else {
+            // Строка внутри объединения: меняем преподавателя только у неё.
+            if (!conn->executeSafe("BEGIN TRANSACTION;")) return;
+            success = conn->executeSafe(
+                "DELETE FROM LOAD WHERE discipline_id = ? AND group_id = ?;",
+                {row.disciplineId, row.groupId});
+            if (success && lecturerId > 0) {
+                success = conn->executeSafe(
+                    "INSERT INTO LOAD (lecturer_id, group_id, discipline_id, hours_id) VALUES (?, ?, ?, ?);",
+                    {lecturerId, row.groupId, row.disciplineId, row.hoursId});
+            }
+            if (success) conn->execute("COMMIT;");
+            else conn->execute("ROLLBACK;");
+        }
+        if (!success)
+            QMessageBox::warning(this, "Редактирование нагрузки", "Не удалось сохранить изменения.");
+        get();
+        return;
     }
 
     auto disciplines = conn->execute(
@@ -240,6 +341,17 @@ void LoadDistributor::deleteData()
     auto selectedRows = table->selectionModel()->selectedRows();
     if (selectedRows.isEmpty()) return;
 
+    const auto data = m_customModel->dataList();
+    for (const auto &proxyIndex : selectedRows) {
+        const QModelIndex sourceIndex = proxyModel->mapToSource(proxyIndex);
+        if (sourceIndex.isValid() && data.at(sourceIndex.row()).isBundleSummary) {
+            QMessageBox::warning(this, "Удаление",
+                                 "Удалять объединённую строку нельзя. Используйте «Разъединить», "
+                                 "чтобы вернуть исходные строки.");
+            return;
+        }
+    }
+
     const auto reply = QMessageBox::question(
         this, "Подтверждение",
         QString("Удалить выбранные записи нагрузки (%1)?").arg(selectedRows.size()),
@@ -262,5 +374,45 @@ void LoadDistributor::deleteData()
     }
     if (success) conn->execute("COMMIT;");
     else conn->execute("ROLLBACK;");
+    get();
+}
+
+void LoadDistributor::splitStream()
+{
+    const QList<LoadRow> selected = selectedSourceRows();
+    if (!canSplitRows(selected)) return;
+    conn->setBundleExpanded(selected.first().bundleId, true);
+    get();
+}
+
+void LoadDistributor::mergeStream()
+{
+    const QList<LoadRow> selected = selectedSourceRows();
+    if (!canMergeRows(selected)) return;
+
+    // Слить на развёрнутом объединении сворачивает его.
+    if (selected.size() == 1 && selected.first().isBundleSummary) {
+        conn->setBundleExpanded(selected.first().bundleId, false);
+        get();
+        return;
+    }
+
+    QList<QPair<int, int>> rows;
+    for (const auto &row : selected) rows.append({row.disciplineId, row.groupId});
+    QString errorText;
+    const int bundleId = conn->createBundle(rows, &errorText);
+    if (bundleId == 0) {
+        QMessageBox::warning(this, "Объединение строк",
+                             errorText.isEmpty() ? "Не удалось объединить выделенные строки." : errorText);
+        return;
+    }
+    get();
+}
+
+void LoadDistributor::unmergeStream()
+{
+    const QList<LoadRow> selected = selectedSourceRows();
+    if (!canUnmergeRows(selected)) return;
+    conn->deleteBundle(selected.first().bundleId);
     get();
 }
