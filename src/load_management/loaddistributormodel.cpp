@@ -69,13 +69,21 @@ QVariant LoadDistributorModel::data(const QModelIndex &index, int role) const
         }
         return QVariant();
     }
-    if (role == Qt::BackgroundRole) {
+    if (role == Qt::BackgroundRole || role == Qt::ForegroundRole) {
         // Цветовой код объединения: агрегатор заметно выделен, его строки — оттенком светлее.
+        // Фон фиксированный светлый, поэтому тексту задаём тёмный цвет явно —
+        // иначе в тёмной теме белый текст палитры на светлом фоне не читается.
+        QColor background;
         if (row.isBundleSummary)
-            return QColor(row.isBundleExpanded ? 0xEFF4FF : 0xDCE9FB);
-        if (row.bundleId != 0)
-            return QColor(0xF3F7FE);
-        return QVariant();
+            background = QColor(row.isBundleExpanded ? 0xEFF4FF : 0xDCE9FB);
+        else if (row.bundleId != 0)
+            background = QColor(0xF3F7FE);
+        else
+            return QVariant();
+
+        if (role == Qt::BackgroundRole)
+            return background;
+        return QColor(0x1B2A4A);
     }
     if (role == Qt::ToolTipRole && index.column() == 0) {
         if (row.isBundleSummary) {
