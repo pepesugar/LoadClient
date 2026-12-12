@@ -233,21 +233,74 @@ bool LoadDistributor::canUnmergeRows(const QList<LoadRow> &selected) const
     return true;
 }
 
-void LoadDistributor::toggleBundleExpansion(const QModelIndex &proxyIndex, const QPoint &clickPos)
+void LoadDistributor::handleMarkerClick(const QModelIndex &proxyIndex, const QPoint &clickPos)
 {
+    // Маркеры рисуются только в первой колонке.
+    if (proxyIndex.column() != 0) return;
+
     const QModelIndex index = proxyModel->mapToSource(proxyIndex);
     if (!index.isValid() || index.row() >= m_customModel->dataList().size()) return;
 
     const LoadRow row = m_customModel->dataList().at(index.row());
-    if (!row.isBundleSummary) return;
+    const int offsetX = clickPos.x() - table->visualRect(proxyIndex).left();
+    if (offsetX < 0) return;
 
-    // Клик должен попасть в зону треугольника слева от текста первой колонки.
-    const QRect cellRect = table->visualRect(proxyIndex);
-    const int markerWidth = table->fontMetrics().horizontalAdvance("▾ ") + 8;
-    if (clickPos.x() - cellRect.left() > markerWidth) return;
+    if (row.isBundleSummary) {
+        // Клик должен попасть в зону треугольника слева от текста.
+        const int markerWidth = table->fontMetrics().horizontalAdvance("▾ ") + 8;
+        if (offsetX > markerWidth) return;
+        conn->setBundleExpanded(row.bundleId, !row.isBundleExpanded);
+        get();
+        return;
+    }
 
-    conn->setBundleExpanded(row.bundleId, !row.isBundleExpanded);
-    get();
+    if (row.isPart || row.hasParts) {
+        // Зона значка неполноты (квадрат 12 px с отступами).
+        if (offsetX > 24) return;
+        navigateSplitPair(row);
+    }
+}
+
+void LoadDistributor::navigateSplitPair(const LoadRow &row)
+{
+    const auto data = m_customModel->dataList();
+    int targetSourceRow = -1;
+
+    if (row.isPart) {
+        // Из дубликата переходим к его исходной строке.
+        for (int i = 0; i < data.size(); ++i) {
+            const LoadRow &candidate = data.at(i);
+            if (!candidate.isPart && !candidate.isBundleSummary
+                && candidate.disciplineId == row.disciplineId && candidate.groupId == row.groupId) {
+                targetSourceRow = i;
+                break;
+            }
+        }
+    } else if (row.hasParts) {
+        // Из исходной строки переходим к первому по порядку создания дубликату.
+        int bestPartId = 0;
+        for (int i = 0; i < data.size(); ++i) {
+            const LoadRow &candidate = data.at(i);
+            if (candidate.isPart && candidate.disciplineId == row.disciplineId
+                && candidate.groupId == row.groupId
+                && (targetSourceRow < 0 || candidate.partId < bestPartId)) {
+                bestPartId = candidate.partId;
+                targetSourceRow = i;
+            }
+        }
+    }
+
+    if (targetSourceRow < 0) return;
+
+    // Ищем строку в прокси-модели: она может быть скрыта фильтрами.
+    for (int proxyRow = 0; proxyRow < proxyModel->rowCount(); ++proxyRow) {
+        const QModelIndex proxyIndex = proxyModel->index(proxyRow, 0);
+        if (proxyModel->mapToSource(proxyIndex).row() != targetSourceRow) continue;
+        table->selectionModel()->select(proxyIndex, QItemSelectionModel::ClearAndSelect | QItemSelectionModel::Rows);
+        table->setCurrentIndex(proxyIndex);
+        table->scrollTo(proxyIndex);
+        return;
+    }
 }
 
 void LoadDistributor::clearFilters()
@@ -261,7 +314,7 @@ bool LoadDistributor::eventFilter(QObject *watched, QEvent *event)
         auto *mouse = static_cast<QMouseEvent *>(event);
         const QModelIndex proxyIndex = table->indexAt(mouse->position().toPoint());
         if (proxyIndex.isValid())
-            toggleBundleExpansion(proxyIndex, mouse->position().toPoint());
+            handleMarkerClick(proxyIndex, mouse->position().toPoint());
     }
     if (watched == table && event->type() == QEvent::KeyPress) {
         auto *key = static_cast<QKeyEvent *>(event);

@@ -139,8 +139,11 @@ private:
     void prepareTable();
     void updateCommandState();
     void clearFilters();
-    // Клик в зоне треугольника строки-агрегатора — раскрытие/сворачивание объединения.
-    void toggleBundleExpansion(const QModelIndex &proxyIndex, const QPoint &clickPos);
+    // Клик по маркеру в первой колонке: треугольник объединения раскрывает/сворачивает его,
+    // значок неполноты переводит между исходной строкой и её дубликатами.
+    void handleMarkerClick(const QModelIndex &proxyIndex, const QPoint &clickPos);
+    // Выделяет в таблице парную строку разделённой пары и прокручивает к ней.
+    void navigateSplitPair(const LoadRow &row);
     // Строки исходной модели, соответствующие текущему выделению таблицы.
     QList<LoadRow> selectedSourceRows() const;
     // Доступность операций по выделению: не менее двух обычных строк
