@@ -163,4 +163,39 @@ void runLoadRowsBuilderTests()
     rows = LoadRowsBuilder::applyParts(base, parts);
     check(rows.size() == 2 && rows[1].partId == 5 && rows[1].isPart, "дубликат без исходной строки добавлен в конец");
     check(!rows[0].hasParts && rows[0].total == 54.0, "чужой дубликат не влияет на другие строки");
+
+    // 12. Часы объединения с размноженной парой: семья учитывается целиком, план — один раз.
+    //     Пара (план 1, дисциплина 10): исходная 18 + дубликат 18 = полные 36; вторая пара — 4.
+    QList<LoadRow> splitBundle;
+    LoadRow splitSource = baseRow(1, false, 1, 10, 101, 18.0, 18.0, 5, "Иванов И. И.");
+    splitSource.hasParts = true;
+    splitBundle.append(splitSource);
+    LoadRow splitPart = partRow(1, 10, 101, 18.0, 0.0, 18.0, 8, "Петров П. П.");
+    splitPart.bundleId = 1;
+    splitBundle.append(splitPart);
+    splitBundle.append(baseRow(1, false, 2, 20, 103, 4.0, 4.0, 5, "Иванов И. И."));
+    LoadRow splitSummary = LoadRowsBuilder::makeBundleSummary(splitBundle, false);
+    check(splitSummary.lectures == 40.0, "часы объединения с размноженной парой: полная семья + вторая пара");
+
+    // 13. «Осиротевшее» объединение с одной размноженной парой: все строки видны как обычные.
+    QList<LoadRow> orphanFamily;
+    orphanFamily.append(baseRow(7, false, 1, 10, 101, 18.0, 18.0, 5, "А"));
+    LoadRow orphanPart = partRow(1, 10, 101, 18.0, 0.0, 18.0, 8, "Б");
+    orphanPart.bundleId = 7;
+    orphanFamily.append(orphanPart);
+    display = LoadRowsBuilder::buildDisplayRows(orphanFamily);
+    check(display.size() == 2, "осиротевшее объединение не теряет дубликат пары");
+    check(display[0].bundleId == 0 && display[1].bundleId == 0,
+          "строки осиротевшего объединения показаны обычными");
+
+    // 14. applyParts: дубликат наследует объединение своей пары.
+    QList<LoadRow> bundleBase;
+    bundleBase.append(baseRow(3, false, 1, 12, 105, 20.0, 20.0, 0, ""));
+    QList<LoadRow> bundleParts;
+    LoadRow bundlePart = partRow(2, 12, 105, 5.0, 0.0, 5.0, 0, "");
+    bundlePart.bundleId = 3;
+    bundleParts.append(bundlePart);
+    rows = LoadRowsBuilder::applyParts(bundleBase, bundleParts);
+    check(rows.size() == 2 && rows[1].bundleId == 3, "дубликат наследует объединение пары");
+    check(rows[0].bundleId == 3, "исходная строка сохраняет объединение");
 }

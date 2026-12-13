@@ -7,6 +7,7 @@
 #include <QMessageBox>
 #include <QMenu>
 #include <QMouseEvent>
+#include <QSet>
 
 LoadDistributor::LoadDistributor(QString windowName, QWidget *parent) : QMdiSubWindow(parent)
 {
@@ -177,20 +178,17 @@ QList<LoadRow> LoadDistributor::selectedSourceRows() const
 
 bool LoadDistributor::canMergeRows(const QList<LoadRow> &selected) const
 {
-    // Объединение выделенных обычных строк: не менее двух, одинаковые курс и семестр.
-    // Строки разделённой пары не объединяются: объединение хранит пары «дисциплина × группа».
-    if (selected.size() < 2) return false;
+    // Объединение выделенных строк: не менее двух разных пар «дисциплина × группа»
+    // с одинаковыми курсом и семестром. Строки разделённой пары объединяются всей парой:
+    // выделение исходной строки и её дубликата считается одной парой.
+    QSet<QPair<int, int>> pairs;
     for (const auto &row : selected) {
-        if (row.bundleId != 0 || isSplitPairRow(row)) return false;
+        if (row.bundleId != 0) return false;
         if (row.course != selected.first().course || row.semester != selected.first().semester)
             return false;
+        pairs.insert(QPair<int, int>(row.disciplineId, row.groupId));
     }
-    return true;
-}
-
-bool LoadDistributor::isSplitPairRow(const LoadRow &row)
-{
-    return row.isPart || row.hasParts;
+    return pairs.size() >= 2;
 }
 
 bool LoadDistributor::canSplitRow(const QList<LoadRow> &selected) const
@@ -369,15 +367,22 @@ void LoadDistributor::editData()
             // Назначаем преподавателя всем строкам объединения.
             success = conn->setBundleLecturer(row.bundleId, lecturerId);
         } else {
-            // Строка внутри объединения: меняем преподавателя только у неё.
+            // Строка внутри объединения: меняем преподавателя только у неё
+            // (у дубликата — запись нагрузки, привязанную к его части).
             if (!conn->executeSafe("BEGIN TRANSACTION;")) return;
-            success = conn->executeSafe(
-                "DELETE FROM LOAD WHERE discipline_id = ? AND group_id = ? AND part_id IS NULL;",
-                {row.disciplineId, row.groupId});
+            success = row.isPart
+                ? conn->executeSafe("DELETE FROM LOAD WHERE discipline_id = ? AND group_id = ? AND part_id = ?;",
+                                    {row.disciplineId, row.groupId, row.partId})
+                : conn->executeSafe("DELETE FROM LOAD WHERE discipline_id = ? AND group_id = ? AND part_id IS NULL;",
+                                    {row.disciplineId, row.groupId});
             if (success && lecturerId > 0) {
-                success = conn->executeSafe(
-                    "INSERT INTO LOAD (lecturer_id, group_id, discipline_id, hours_id) VALUES (?, ?, ?, ?);",
-                    {lecturerId, row.groupId, row.disciplineId, row.hoursId});
+                success = row.isPart
+                    ? conn->executeSafe(
+                          "INSERT INTO LOAD (lecturer_id, group_id, discipline_id, hours_id, part_id) VALUES (?, ?, ?, ?, ?);",
+                          {lecturerId, row.groupId, row.disciplineId, row.hoursId, row.partId})
+                    : conn->executeSafe(
+                          "INSERT INTO LOAD (lecturer_id, group_id, discipline_id, hours_id) VALUES (?, ?, ?, ?);",
+                          {lecturerId, row.groupId, row.disciplineId, row.hoursId});
             }
             if (success) conn->execute("COMMIT;");
             else conn->execute("ROLLBACK;");
@@ -389,7 +394,7 @@ void LoadDistributor::editData()
     }
 
     // Строка разделённой пары: меняется только преподаватель, часы зафиксированы размножением.
-    if (isSplitPairRow(row)) {
+    if (row.isPart || row.hasParts) {
         QList<FieldInfo> fields = {
             {"Преподаватель:", FieldType::List, lecturerNames, lecturerIds, row.lecturerId}
         };
@@ -525,7 +530,10 @@ void LoadDistributor::mergeStream()
     if (!canMergeRows(selected)) return;
 
     QList<QPair<int, int>> rows;
-    for (const auto &row : selected) rows.append({row.disciplineId, row.groupId});
+    for (const auto &row : selected) {
+        const QPair<int, int> pair(row.disciplineId, row.groupId);
+        if (!rows.contains(pair)) rows.append(pair);
+    }
     QString errorText;
     const int bundleId = conn->createBundle(rows, &errorText);
     if (bundleId == 0) {

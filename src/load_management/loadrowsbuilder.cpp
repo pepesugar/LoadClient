@@ -72,12 +72,11 @@ QList<LoadRow> applyParts(const QList<LoadRow> &baseRows, const QList<LoadRow> &
 
         // Дубликаты идут сразу за исходной строкой. Все дубликаты пары — плоский список:
         // дубликат, созданный из другого дубликата, относится к той же паре и встаёт последним.
+        // Принадлежность к объединению у дубликата та же, что у его пары.
         for (LoadRow part : parts) {
             part.isPart = true;
             part.hasParts = false;
-            part.bundleId = 0;
             part.isBundleSummary = false;
-            part.isBundleExpanded = false;
             result.append(part);
         }
     }
@@ -117,20 +116,52 @@ LoadRow makeBundleSummary(const QList<LoadRow> &items, bool expanded)
     summary.isPart = false;
     summary.hasParts = false;
 
-    // Часы: сумма по уникальным парам (учебный план, дисциплина).
-    QSet<QPair<int, int>> seen;
+    // Часы: каждая уникальная пара (учебный план, дисциплина) учитывается один раз.
+    // Семья строки (исходная + её дубликаты) в сумме даёт плановые часы, поэтому по семьям
+    // одной пары берём максимум: у обычной строки семья состоит из одной строки,
+    // у размноженной полная семья даёт полные часы плана.
+    QSet<QPair<int, int>> seenKeys;
     double lectures = 0, seminars = 0, labs = 0, tests = 0, consult = 0, exam = 0, total = 0;
     for (const LoadRow &item : items) {
-        QPair<int, int> key(item.learningPlanId, item.disciplineId);
-        if (seen.contains(key)) continue;
-        seen.insert(key);
-        lectures += item.lectures;
-        seminars += item.seminars;
-        labs += item.labs;
-        tests += item.tests;
-        consult += item.consult;
-        exam += item.exam;
-        total += item.total;
+        const QPair<int, int> key(item.learningPlanId, item.disciplineId);
+        if (seenKeys.contains(key)) continue;
+        seenKeys.insert(key);
+
+        LoadRow bestFamily{};
+        double bestTotal = -1;
+        QSet<QPair<int, int>> seenGroups;
+        for (const LoadRow &candidate : items) {
+            if (candidate.learningPlanId != key.first || candidate.disciplineId != key.second) continue;
+            const QPair<int, int> groupKey(candidate.disciplineId, candidate.groupId);
+            if (seenGroups.contains(groupKey)) continue;
+            seenGroups.insert(groupKey);
+
+            // Сумма всех строк семьи: исходной и её дубликатов.
+            LoadRow family{};
+            for (const LoadRow &row : items) {
+                if (row.learningPlanId != key.first || row.disciplineId != key.second) continue;
+                if (row.disciplineId != groupKey.first || row.groupId != groupKey.second) continue;
+                family.lectures += row.lectures;
+                family.seminars += row.seminars;
+                family.labs += row.labs;
+                family.tests += row.tests;
+                family.consult += row.consult;
+                family.exam += row.exam;
+                family.total += row.total;
+            }
+            if (family.total > bestTotal) {
+                bestTotal = family.total;
+                bestFamily = family;
+            }
+        }
+
+        lectures += bestFamily.lectures;
+        seminars += bestFamily.seminars;
+        labs += bestFamily.labs;
+        tests += bestFamily.tests;
+        consult += bestFamily.consult;
+        exam += bestFamily.exam;
+        total += bestFamily.total;
     }
     summary.lectures = lectures;
     summary.seminars = seminars;
@@ -181,13 +212,16 @@ QList<LoadRow> buildDisplayRows(const QList<LoadRow> &baseRows)
         emittedBundles.insert(row.bundleId);
         const QList<LoadRow> items = bundles.value(row.bundleId);
 
-        // Объединение «осиротело» (меньше двух строк) — показываем как обычную строку.
-        if (items.size() < 2) {
-            LoadRow plain = row;
-            plain.bundleId = 0;
-            plain.isBundleSummary = false;
-            plain.isBundleExpanded = false;
-            result.append(plain);
+        // Объединение «осиротело» (меньше двух уникальных пар) — показываем все его строки обычными.
+        QSet<QPair<int, int>> pairs;
+        for (const LoadRow &item : items) pairs.insert(QPair<int, int>(item.disciplineId, item.groupId));
+        if (pairs.size() < 2) {
+            for (LoadRow plain : items) {
+                plain.bundleId = 0;
+                plain.isBundleSummary = false;
+                plain.isBundleExpanded = false;
+                result.append(plain);
+            }
             continue;
         }
 

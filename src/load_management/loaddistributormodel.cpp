@@ -221,7 +221,8 @@ void LoadDistributorModel::refresh()
         "p.group_id, g.name as group_name, h.hours_id, h.lectures, h.seminars, h.labs, h.tests, h.consult, h.exam, "
         "(h.lectures + h.seminars + h.labs + h.tests + h.consult + h.exam) as total_hours, "
         "l.lecturer_id, u.surname || ' ' || u.name || ' ' || IFNULL(u.third_name, '') as lecturer_fio, "
-        "lp.lp_id as learning_plan_id "
+        "lp.lp_id as learning_plan_id, "
+        "IFNULL(b.bundle_id, 0) as bundle_id, IFNULL(b.is_expanded, 0) as bundle_expanded "
         "FROM LOAD_PART p "
         "JOIN DISCIPLINE d ON d.discipline_id = p.discipline_id "
         "JOIN \"GROUP\" g ON g.group_id = p.group_id "
@@ -231,6 +232,8 @@ void LoadDistributorModel::refresh()
         "LEFT JOIN LECTURER lec ON l.lecturer_id = lec.lecturer_id "
         "LEFT JOIN USER u ON lec.user_id = u.user_id "
         "LEFT JOIN DEPARTMENT dep ON lec.department_id = dep.department_id "
+        "LEFT JOIN LOAD_BUNDLE_ITEM bi ON bi.discipline_id = p.discipline_id AND bi.group_id = p.group_id "
+        "LEFT JOIN LOAD_BUNDLE b ON b.bundle_id = bi.bundle_id "
         "ORDER BY p.part_id";
 
     QList<LoadRow> partRows;
@@ -240,9 +243,9 @@ void LoadDistributorModel::refresh()
         row.groupId = res["group_id"].toInt();
         row.hoursId = res["hours_id"].toInt();
         row.learningPlanId = res["learning_plan_id"].toInt();
-        row.bundleId = 0;
+        row.bundleId = res["bundle_id"].toInt();
         row.isBundleSummary = false;
-        row.isBundleExpanded = false;
+        row.isBundleExpanded = res["bundle_expanded"].toInt() != 0;
         row.partId = res["part_id"].toInt();
         row.isPart = true;
         row.hasParts = false;

@@ -152,8 +152,6 @@ private:
     bool canUnmergeRows(const QList<LoadRow> &selected) const;
     // Доступность «Размножить»: ровно одна строка вне объединения, у которой есть часы.
     bool canSplitRow(const QList<LoadRow> &selected) const;
-    // Строка участвует в разделённой паре «исходная строка + её дубликаты».
-    static bool isSplitPairRow(const LoadRow &row);
     bool eventFilter(QObject *watched, QEvent *event) override;
 };
 
