@@ -23,6 +23,13 @@ double hoursRemainder(double plan, double taken)
 
 namespace LoadRowsBuilder {
 
+int absoluteSemester(const LoadRow &row)
+{
+    if (row.course <= 0 || row.semester <= 0) return row.semester;
+    if (row.semester > 2) return row.semester;
+    return (row.course - 1) * 2 + row.semester;
+}
+
 QList<LoadRow> applyParts(const QList<LoadRow> &baseRows, const QList<LoadRow> &partRows)
 {
     // Дубликаты группируем по паре «дисциплина × группа» и упорядочиваем по времени создания.

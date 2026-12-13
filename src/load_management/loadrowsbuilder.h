@@ -29,6 +29,11 @@ LoadRow makeBundleSummary(const QList<LoadRow> &items, bool expanded);
 // Объединение с менее чем двумя строками показывается как обычная строка (bundleId сбрасывается).
 QList<LoadRow> buildDisplayRows(const QList<LoadRow> &baseRows);
 
+// Сквозной номер семестра для отображения в таблице: курс и семестр внутри курса
+// сводятся в одну колонку (2 курс 1 семестр → 3 семестр). Если в данных семестр
+// уже сквозной (больше двух), он возвращается как есть.
+int absoluteSemester(const LoadRow &row);
+
 } // namespace LoadRowsBuilder
 
 #endif // LOADROWSBUILDER_H

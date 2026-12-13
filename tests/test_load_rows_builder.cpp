@@ -198,4 +198,21 @@ void runLoadRowsBuilderTests()
     rows = LoadRowsBuilder::applyParts(bundleBase, bundleParts);
     check(rows.size() == 2 && rows[1].bundleId == 3, "дубликат наследует объединение пары");
     check(rows[0].bundleId == 3, "исходная строка сохраняет объединение");
+
+    // 15. absoluteSemester: курс и семестр сводятся в сквозной номер семестра.
+    LoadRow semesterRow = baseRow(0, false, 1, 1, 1, 0.0, 0.0, 0, "");
+    semesterRow.course = 2;
+    semesterRow.semester = 1;
+    check(LoadRowsBuilder::absoluteSemester(semesterRow) == 3, "2 курс 1 семестр → 3 семестр");
+    semesterRow.semester = 2;
+    check(LoadRowsBuilder::absoluteSemester(semesterRow) == 4, "2 курс 2 семестр → 4 семестр");
+    semesterRow.course = 1;
+    semesterRow.semester = 2;
+    check(LoadRowsBuilder::absoluteSemester(semesterRow) == 2, "1 курс 2 семестр → 2 семестр");
+    semesterRow.course = 2;
+    semesterRow.semester = 3;
+    check(LoadRowsBuilder::absoluteSemester(semesterRow) == 3, "уже сквозной семестр (3) не пересчитывается");
+    semesterRow.course = 0;
+    semesterRow.semester = 1;
+    check(LoadRowsBuilder::absoluteSemester(semesterRow) == 1, "без курса семестр показывается как есть");
 }

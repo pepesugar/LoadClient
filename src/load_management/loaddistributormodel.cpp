@@ -42,7 +42,7 @@ LoadDistributorModel::LoadDistributorModel(QObject *parent)
     : QAbstractTableModel(parent)
 {
     m_db = DbConnector::instance();
-    m_headers << "Дисциплина" << "Институт" << "Курс" << "Семестр" << "Группа"
+    m_headers << "Дисциплина" << "Институт" << "Семестр" << "Группа"
               << "Лекции" << "Практики" << "Лабораторные" << "Конс" << "Экз" << "Всего" << "Преподаватель";
 }
 
@@ -80,16 +80,15 @@ QVariant LoadDistributorModel::data(const QModelIndex &index, int role) const
                     return (row.isBundleExpanded ? "▾ " : "▸ ") + row.disciplineName;
                 return row.disciplineName;
             case 1: return row.institute;
-            case 2: return row.course;
-            case 3: return row.semester;
-            case 4: return row.groupName;
-            case 5: return row.lectures > 0 ? QVariant(row.lectures) : QVariant("");
-            case 6: return row.seminars > 0 ? QVariant(row.seminars) : QVariant("");
-            case 7: return row.labs > 0 ? QVariant(row.labs) : QVariant("");
-            case 8: return row.consult > 0 ? QVariant(row.consult) : QVariant("");
-            case 9: return row.exam > 0 ? QVariant(row.exam) : QVariant("");
-            case 10: return row.total > 0 ? QVariant(row.total) : QVariant("");
-            case 11: return row.lecturerName.isEmpty() ? "—" : row.lecturerName;
+            case 2: return LoadRowsBuilder::absoluteSemester(row);
+            case 3: return row.groupName;
+            case 4: return row.lectures > 0 ? QVariant(row.lectures) : QVariant("");
+            case 5: return row.seminars > 0 ? QVariant(row.seminars) : QVariant("");
+            case 6: return row.labs > 0 ? QVariant(row.labs) : QVariant("");
+            case 7: return row.consult > 0 ? QVariant(row.consult) : QVariant("");
+            case 8: return row.exam > 0 ? QVariant(row.exam) : QVariant("");
+            case 9: return row.total > 0 ? QVariant(row.total) : QVariant("");
+            case 10: return row.lecturerName.isEmpty() ? "—" : row.lecturerName;
         }
     }
     if (role == Qt::FontRole) {
