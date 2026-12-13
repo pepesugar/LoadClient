@@ -177,16 +177,16 @@ void runLoadRowsBuilderTests()
     LoadRow splitSummary = LoadRowsBuilder::makeBundleSummary(splitBundle, false);
     check(splitSummary.lectures == 40.0, "часы объединения с размноженной парой: полная семья + вторая пара");
 
-    // 13. «Осиротевшее» объединение с одной размноженной парой: все строки видны как обычные.
+    // 13. Объединение исходной строки и её дубликата (две строки одной пары) — валидное объединение.
     QList<LoadRow> orphanFamily;
     orphanFamily.append(baseRow(7, false, 1, 10, 101, 18.0, 18.0, 5, "А"));
     LoadRow orphanPart = partRow(1, 10, 101, 18.0, 0.0, 18.0, 8, "Б");
     orphanPart.bundleId = 7;
     orphanFamily.append(orphanPart);
     display = LoadRowsBuilder::buildDisplayRows(orphanFamily);
-    check(display.size() == 2, "осиротевшее объединение не теряет дубликат пары");
-    check(display[0].bundleId == 0 && display[1].bundleId == 0,
-          "строки осиротевшего объединения показаны обычными");
+    check(display.size() == 1, "объединение исходной строки и дубликата свёрнуто в одну строку");
+    check(display[0].isBundleSummary && display[0].bundleId == 7,
+          "объединение из двух строк одной пары отображается агрегатором");
 
     // 14. applyParts: дубликат наследует объединение своей пары.
     QList<LoadRow> bundleBase;

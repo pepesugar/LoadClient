@@ -178,17 +178,22 @@ QList<LoadRow> LoadDistributor::selectedSourceRows() const
 
 bool LoadDistributor::canMergeRows(const QList<LoadRow> &selected) const
 {
-    // Объединение выделенных строк: не менее двух разных пар «дисциплина × группа»
-    // с одинаковыми курсом и семестром. Строки разделённой пары объединяются всей парой:
-    // выделение исходной строки и её дубликата считается одной парой.
-    QSet<QPair<int, int>> pairs;
+    // Объединение выделенных строк: не менее двух разных строк (пара «дисциплина × группа»
+    // или её конкретный дубликат) с одинаковыми курсом и семестром.
+    QList<BundleItemRef> items;
     for (const auto &row : selected) {
         if (row.bundleId != 0) return false;
         if (row.course != selected.first().course || row.semester != selected.first().semester)
             return false;
-        pairs.insert(QPair<int, int>(row.disciplineId, row.groupId));
+        const BundleItemRef ref{row.disciplineId, row.groupId, row.partId};
+        bool exists = false;
+        for (const auto &item : items) {
+            exists = exists || (item.disciplineId == ref.disciplineId
+                                && item.groupId == ref.groupId && item.partId == ref.partId);
+        }
+        if (!exists) items.append(ref);
     }
-    return pairs.size() >= 2;
+    return items.size() >= 2;
 }
 
 bool LoadDistributor::canSplitRow(const QList<LoadRow> &selected) const
@@ -529,13 +534,18 @@ void LoadDistributor::mergeStream()
     const QList<LoadRow> selected = selectedSourceRows();
     if (!canMergeRows(selected)) return;
 
-    QList<QPair<int, int>> rows;
+    QList<BundleItemRef> items;
     for (const auto &row : selected) {
-        const QPair<int, int> pair(row.disciplineId, row.groupId);
-        if (!rows.contains(pair)) rows.append(pair);
+        const BundleItemRef ref{row.disciplineId, row.groupId, row.partId};
+        bool exists = false;
+        for (const auto &item : items) {
+            exists = exists || (item.disciplineId == ref.disciplineId
+                                && item.groupId == ref.groupId && item.partId == ref.partId);
+        }
+        if (!exists) items.append(ref);
     }
     QString errorText;
-    const int bundleId = conn->createBundle(rows, &errorText);
+    const int bundleId = conn->createBundle(items, &errorText);
     if (bundleId == 0) {
         QMessageBox::warning(this, "Объединение строк",
                              errorText.isEmpty() ? "Не удалось объединить выделенные строки." : errorText);

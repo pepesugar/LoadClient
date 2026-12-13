@@ -168,12 +168,17 @@ CREATE TABLE IF NOT EXISTS "LOAD_BUNDLE_ITEM" (
 	"bundle_id"	INTEGER NOT NULL,
 	"discipline_id"	INTEGER NOT NULL,
 	"group_id"	INTEGER NOT NULL,
-	PRIMARY KEY("bundle_id","discipline_id","group_id"),
-	UNIQUE("discipline_id","group_id"),
+	"part_id"	INTEGER,
+	PRIMARY KEY("bundle_id","discipline_id","group_id","part_id"),
 	FOREIGN KEY("bundle_id") REFERENCES "LOAD_BUNDLE"("bundle_id") ON DELETE CASCADE,
 	FOREIGN KEY("discipline_id") REFERENCES "DISCIPLINE"("discipline_id") ON DELETE CASCADE,
-	FOREIGN KEY("group_id") REFERENCES "GROUP"("group_id") ON DELETE CASCADE
+	FOREIGN KEY("group_id") REFERENCES "GROUP"("group_id") ON DELETE CASCADE,
+	FOREIGN KEY("part_id") REFERENCES "LOAD_PART"("part_id") ON DELETE CASCADE
 );
+CREATE UNIQUE INDEX IF NOT EXISTS "uq_load_bundle_item_pair"
+	ON "LOAD_BUNDLE_ITEM"("discipline_id","group_id") WHERE "part_id" IS NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS "uq_load_bundle_item_part"
+	ON "LOAD_BUNDLE_ITEM"("discipline_id","group_id","part_id") WHERE "part_id" IS NOT NULL;
 CREATE TABLE IF NOT EXISTS "LOAD_ASSIGNMENT" (
 	"assignment_id"	INTEGER,
 	"stream_id"	INTEGER NOT NULL,

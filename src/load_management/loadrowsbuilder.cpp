@@ -212,10 +212,8 @@ QList<LoadRow> buildDisplayRows(const QList<LoadRow> &baseRows)
         emittedBundles.insert(row.bundleId);
         const QList<LoadRow> items = bundles.value(row.bundleId);
 
-        // Объединение «осиротело» (меньше двух уникальных пар) — показываем все его строки обычными.
-        QSet<QPair<int, int>> pairs;
-        for (const LoadRow &item : items) pairs.insert(QPair<int, int>(item.disciplineId, item.groupId));
-        if (pairs.size() < 2) {
+        // Объединение «осиротело» (меньше двух строк) — показываем все его строки обычными.
+        if (items.size() < 2) {
             for (LoadRow plain : items) {
                 plain.bundleId = 0;
                 plain.isBundleSummary = false;

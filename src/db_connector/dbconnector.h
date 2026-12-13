@@ -19,6 +19,14 @@ struct WorkHours {
     double exam = 0.0;
 };
 
+// Элемент объединения строк нагрузки: конкретная строка пары «дисциплина × группа».
+// partId == 0 — исходная строка пары, иначе идентификатор её дубликата (LOAD_PART).
+struct BundleItemRef {
+    int disciplineId = 0;
+    int groupId = 0;
+    int partId = 0;
+};
+
 // Singleton
 // Единая точка доступа к локальной SQLite-базе, включая создание схемы и безопасное выполнение запросов.
 class DbConnector : public QObject
@@ -49,9 +57,10 @@ public:
                             const QList<int> &groupIds, const QList<int> &disciplineIds);
     bool deleteLectureStream(int streamId);
     bool setStreamExpanded(int streamId, bool expanded);
-    // Объединение строк общей нагрузки: rows — пары (discipline_id, group_id).
+    // Объединение строк общей нагрузки: items — конкретные строки пар «дисциплина × группа»
+    // (исходные или их дубликаты).
     // Возвращает id объединения или 0 при отказе (текст причины — в errorText).
-    int createBundle(const QList<QPair<int, int>> &rows, QString *errorText = nullptr);
+    int createBundle(const QList<BundleItemRef> &items, QString *errorText = nullptr);
     bool deleteBundle(int bundleId);
     bool setBundleExpanded(int bundleId, bool expanded);
     // Назначает преподавателя всем строкам объединения (lecturerId <= 0 — снимает).

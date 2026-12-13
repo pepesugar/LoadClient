@@ -206,10 +206,12 @@ void DbConnector::createSchema()
         "bundle_id INTEGER PRIMARY KEY AUTOINCREMENT, is_expanded INTEGER NOT NULL DEFAULT 0);",
         "CREATE TABLE IF NOT EXISTS LOAD_BUNDLE_ITEM ("
         "bundle_id INTEGER NOT NULL, discipline_id INTEGER NOT NULL, group_id INTEGER NOT NULL, "
-        "PRIMARY KEY(bundle_id, discipline_id, group_id), UNIQUE(discipline_id, group_id), "
+        "part_id INTEGER, "
+        "PRIMARY KEY(bundle_id, discipline_id, group_id, part_id), "
         "FOREIGN KEY(bundle_id) REFERENCES LOAD_BUNDLE(bundle_id) ON DELETE CASCADE, "
         "FOREIGN KEY(discipline_id) REFERENCES DISCIPLINE(discipline_id) ON DELETE CASCADE, "
-        "FOREIGN KEY(group_id) REFERENCES \"GROUP\"(group_id) ON DELETE CASCADE);",
+        "FOREIGN KEY(group_id) REFERENCES \"GROUP\"(group_id) ON DELETE CASCADE, "
+        "FOREIGN KEY(part_id) REFERENCES LOAD_PART(part_id) ON DELETE CASCADE);",
         "CREATE TABLE IF NOT EXISTS DISCIPLINE_CATALOG ("
         "discipline_id INTEGER PRIMARY KEY AUTOINCREMENT, "
         "discipline_name TEXT NOT NULL, identity_key TEXT NOT NULL UNIQUE);",
@@ -316,6 +318,36 @@ void DbConnector::createSchema()
     // (part_id IS NULL), либо к одному из её дубликатов.
     if (!addColumn("LOAD", "part_id", "INTEGER REFERENCES LOAD_PART(part_id) ON DELETE CASCADE")) {
         qWarning() << "Ошибка миграции колонки LOAD.part_id";
+        database.rollback();
+        return;
+    }
+
+    // В объединение можно включать отдельные дубликаты строк: колонка part_id в LOAD_BUNDLE_ITEM.
+    // Старая таблица содержала UNIQUE(discipline_id, group_id), который SQLite не даёт удалить
+    // на месте, поэтому таблица пересоздаётся с копированием данных.
+    if (!columnsOf("LOAD_BUNDLE_ITEM").contains("part_id")) {
+        if (!executeSafe("ALTER TABLE LOAD_BUNDLE_ITEM RENAME TO LOAD_BUNDLE_ITEM_OLD;") ||
+            !executeSafe("CREATE TABLE LOAD_BUNDLE_ITEM ("
+                         "bundle_id INTEGER NOT NULL, discipline_id INTEGER NOT NULL, group_id INTEGER NOT NULL, "
+                         "part_id INTEGER, PRIMARY KEY(bundle_id, discipline_id, group_id, part_id), "
+                         "FOREIGN KEY(bundle_id) REFERENCES LOAD_BUNDLE(bundle_id) ON DELETE CASCADE, "
+                         "FOREIGN KEY(discipline_id) REFERENCES DISCIPLINE(discipline_id) ON DELETE CASCADE, "
+                         "FOREIGN KEY(group_id) REFERENCES \"GROUP\"(group_id) ON DELETE CASCADE, "
+                         "FOREIGN KEY(part_id) REFERENCES LOAD_PART(part_id) ON DELETE CASCADE);") ||
+            !executeSafe("INSERT INTO LOAD_BUNDLE_ITEM (bundle_id, discipline_id, group_id) "
+                         "SELECT bundle_id, discipline_id, group_id FROM LOAD_BUNDLE_ITEM_OLD;") ||
+            !executeSafe("DROP TABLE LOAD_BUNDLE_ITEM_OLD;")) {
+            qWarning() << "Ошибка миграции LOAD_BUNDLE_ITEM";
+            database.rollback();
+            return;
+        }
+    }
+    // Уникальность: исходная строка пары и каждый дубликат входят не более чем в одно объединение.
+    if (!executeSafe("CREATE UNIQUE INDEX IF NOT EXISTS uq_load_bundle_item_pair "
+                     "ON LOAD_BUNDLE_ITEM(discipline_id, group_id) WHERE part_id IS NULL;") ||
+        !executeSafe("CREATE UNIQUE INDEX IF NOT EXISTS uq_load_bundle_item_part "
+                     "ON LOAD_BUNDLE_ITEM(discipline_id, group_id, part_id) WHERE part_id IS NOT NULL;")) {
+        qWarning() << "Ошибка создания индексов LOAD_BUNDLE_ITEM";
         database.rollback();
         return;
     }
@@ -432,10 +464,10 @@ bool DbConnector::setStreamExpanded(int streamId, bool expanded)
 // Создаём объединение из строк общей нагрузки: проверяем валидность
 // (минимум две строки, одинаковые курс и семестр, строки свободны),
 // чистим «осиротевшие» объединения и пишем LOAD_BUNDLE + LOAD_BUNDLE_ITEM.
-int DbConnector::createBundle(const QList<QPair<int, int>> &rows, QString *errorText)
+int DbConnector::createBundle(const QList<BundleItemRef> &items, QString *errorText)
 {
     if (errorText) errorText->clear();
-    if (rows.size() < 2) {
+    if (items.size() < 2) {
         if (errorText) *errorText = QStringLiteral("Для объединения нужно выбрать минимум две строки.");
         return 0;
     }
@@ -462,9 +494,9 @@ int DbConnector::createBundle(const QList<QPair<int, int>> &rows, QString *error
     // Курс и семестр должны совпадать у всех объединяемых строк.
     int course = 0, semester = 0;
     bool hasReference = false;
-    for (const auto &row : rows) {
+    for (const auto &item : items) {
         auto info = execute("SELECT course, semester FROM DISCIPLINE WHERE discipline_id = ?;",
-                            {row.first});
+                            {item.disciplineId});
         if (info.isEmpty())
             return fail(QStringLiteral("Дисциплина не найдена."));
         const int rowCourse = info.first()["course"].toInt();
@@ -478,10 +510,14 @@ int DbConnector::createBundle(const QList<QPair<int, int>> &rows, QString *error
         }
     }
 
-    // Строка не должна уже входить в другое объединение.
-    for (const auto &row : rows) {
-        if (!execute("SELECT 1 FROM LOAD_BUNDLE_ITEM WHERE discipline_id = ? AND group_id = ?;",
-                     {row.first, row.second}).isEmpty())
+    // Строка (исходная или конкретный дубликат) не должна уже входить в другое объединение.
+    for (const auto &item : items) {
+        const bool busy = item.partId == 0
+            ? !execute("SELECT 1 FROM LOAD_BUNDLE_ITEM WHERE discipline_id = ? AND group_id = ? "
+                       "AND part_id IS NULL;", {item.disciplineId, item.groupId}).isEmpty()
+            : !execute("SELECT 1 FROM LOAD_BUNDLE_ITEM WHERE discipline_id = ? AND group_id = ? "
+                       "AND part_id = ?;", {item.disciplineId, item.groupId, item.partId}).isEmpty();
+        if (busy)
             return fail(QStringLiteral("Строка уже входит в другое объединение."));
     }
 
@@ -495,9 +531,11 @@ int DbConnector::createBundle(const QList<QPair<int, int>> &rows, QString *error
                         .arg(database.lastError().text()));
     const int bundleId = idRows.first()["bundle_id"].toInt();
 
-    for (const auto &row : rows) {
-        if (!executeSafe("INSERT INTO LOAD_BUNDLE_ITEM (bundle_id, discipline_id, group_id) "
-                         "VALUES (?, ?, ?);", {bundleId, row.first, row.second}))
+    for (const auto &item : items) {
+        if (!executeSafe("INSERT INTO LOAD_BUNDLE_ITEM (bundle_id, discipline_id, group_id, part_id) "
+                         "VALUES (?, ?, ?, ?);",
+                         {bundleId, item.disciplineId, item.groupId,
+                          item.partId > 0 ? QVariant(item.partId) : QVariant()}))
             return fail(QStringLiteral("Не удалось добавить строку в объединение: %1.")
                             .arg(database.lastError().text()));
     }
@@ -524,32 +562,44 @@ bool DbConnector::setBundleExpanded(int bundleId, bool expanded)
 }
 
 // Назначаем преподавателя сразу всем строкам объединения: перезаписываем LOAD
-// по парам (дисциплина, группа), часы берём из учебного плана дисциплины.
+// по включённым строкам (исходным парам и дубликатам), часы берём из плана или LOAD_PART.
 bool DbConnector::setBundleLecturer(int bundleId, int lecturerId)
 {
     if (bundleId <= 0) return false;
     if (!database.transaction()) return false;
 
-    auto items = execute("SELECT bi.discipline_id, bi.group_id, d.hours AS hours_id "
+    auto items = execute("SELECT bi.discipline_id, bi.group_id, bi.part_id, "
+                         "CASE WHEN bi.part_id IS NULL THEN d.hours ELSE p.hours_id END AS hours_id "
                          "FROM LOAD_BUNDLE_ITEM bi "
                          "JOIN DISCIPLINE d ON d.discipline_id = bi.discipline_id "
+                         "LEFT JOIN LOAD_PART p ON p.part_id = bi.part_id "
                          "WHERE bi.bundle_id = ?;", {bundleId});
     if (items.isEmpty()) {
         database.rollback();
         return false;
     }
     for (const auto &item : items) {
-        if (!executeSafe("DELETE FROM LOAD WHERE discipline_id = ? AND group_id = ? AND part_id IS NULL;",
-                         {item["discipline_id"], item["group_id"]})) {
+        const int partId = item["part_id"].toInt();
+        if (!executeSafe(partId > 0
+                             ? "DELETE FROM LOAD WHERE discipline_id = ? AND group_id = ? AND part_id = ?;"
+                             : "DELETE FROM LOAD WHERE discipline_id = ? AND group_id = ? AND part_id IS NULL;",
+                         partId > 0 ? QList<QVariant>{item["discipline_id"], item["group_id"], partId}
+                                    : QList<QVariant>{item["discipline_id"], item["group_id"]})) {
             database.rollback();
             return false;
         }
-        if (lecturerId > 0 &&
-            !executeSafe("INSERT INTO LOAD (lecturer_id, group_id, discipline_id, hours_id) "
-                         "VALUES (?, ?, ?, ?);",
-                         {lecturerId, item["group_id"], item["discipline_id"], item["hours_id"]})) {
-            database.rollback();
-            return false;
+        if (lecturerId > 0) {
+            const bool inserted = partId > 0
+                ? executeSafe("INSERT INTO LOAD (lecturer_id, group_id, discipline_id, hours_id, part_id) "
+                              "VALUES (?, ?, ?, ?, ?);",
+                              {lecturerId, item["group_id"], item["discipline_id"], item["hours_id"], partId})
+                : executeSafe("INSERT INTO LOAD (lecturer_id, group_id, discipline_id, hours_id) "
+                              "VALUES (?, ?, ?, ?);",
+                              {lecturerId, item["group_id"], item["discipline_id"], item["hours_id"]});
+            if (!inserted) {
+                database.rollback();
+                return false;
+            }
         }
     }
     if (!database.commit()) {

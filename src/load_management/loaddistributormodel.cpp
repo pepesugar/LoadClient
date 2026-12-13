@@ -180,7 +180,7 @@ void LoadDistributorModel::refresh()
         "LEFT JOIN LECTURER lec ON l.lecturer_id = lec.lecturer_id "
         "LEFT JOIN USER u ON lec.user_id = u.user_id "
         "LEFT JOIN DEPARTMENT dep ON lec.department_id = dep.department_id "
-        "LEFT JOIN LOAD_BUNDLE_ITEM bi ON bi.discipline_id = d.discipline_id AND bi.group_id = g.group_id "
+        "LEFT JOIN LOAD_BUNDLE_ITEM bi ON bi.discipline_id = d.discipline_id AND bi.group_id = g.group_id AND bi.part_id IS NULL "
         "LEFT JOIN LOAD_BUNDLE b ON b.bundle_id = bi.bundle_id "
         "GROUP BY d.discipline_id, g.group_id";
 
@@ -232,7 +232,7 @@ void LoadDistributorModel::refresh()
         "LEFT JOIN LECTURER lec ON l.lecturer_id = lec.lecturer_id "
         "LEFT JOIN USER u ON lec.user_id = u.user_id "
         "LEFT JOIN DEPARTMENT dep ON lec.department_id = dep.department_id "
-        "LEFT JOIN LOAD_BUNDLE_ITEM bi ON bi.discipline_id = p.discipline_id AND bi.group_id = p.group_id "
+        "LEFT JOIN LOAD_BUNDLE_ITEM bi ON bi.discipline_id = p.discipline_id AND bi.group_id = p.group_id AND bi.part_id = p.part_id "
         "LEFT JOIN LOAD_BUNDLE b ON b.bundle_id = bi.bundle_id "
         "ORDER BY p.part_id";
 

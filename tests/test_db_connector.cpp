@@ -151,8 +151,8 @@ int runBundleTests()
           "тестовая среда для объединений создана");
 
     // Создание объединения из двух строк.
-    const QList<QPair<int, int>> rows{
-        {env.discP1a, env.groupP1a}, {env.discP1a, env.groupP1b}};
+    const QList<BundleItemRef> rows{
+        {env.discP1a, env.groupP1a, 0}, {env.discP1a, env.groupP1b, 0}};
     QString errorText;
     const int bundleId = db->createBundle(rows, &errorText);
     check(bundleId > 0, "объединение из двух строк создано");
@@ -165,19 +165,19 @@ int runBundleTests()
 
     // Одна строка — отказ с сообщением.
     QString oneRowError;
-    check(db->createBundle({{env.discP1b, env.groupP1a}}, &oneRowError) == 0 &&
+    check(db->createBundle({{env.discP1b, env.groupP1a, 0}}, &oneRowError) == 0 &&
               !oneRowError.isEmpty(),
           "объединение из одной строки отклонено");
 
     // Занятая строка — отказ с сообщением.
     QString busyError;
-    check(db->createBundle({{env.discP1a, env.groupP1a}, {env.discP1b, env.groupP1b}},
+    check(db->createBundle({{env.discP1a, env.groupP1a, 0}, {env.discP1b, env.groupP1b, 0}},
                            &busyError) == 0 && !busyError.isEmpty(),
           "повторное объединение занятой строки отклонено");
 
     // Разные курс и семестр — отказ с сообщением.
     QString crossCourseError;
-    check(db->createBundle({{env.discP1b, env.groupP1a}, {env.discP2a, env.groupP2a}},
+    check(db->createBundle({{env.discP1b, env.groupP1a, 0}, {env.discP2a, env.groupP2a, 0}},
                            &crossCourseError) == 0 && !crossCourseError.isEmpty(),
           "объединение строк с разными курсом и семестром отклонено");
 
@@ -350,6 +350,20 @@ int runLoadPartTests()
     check(db->createLoadPart(env.disciplineId, env.groupId, 999999, tenLectures, &missingError) == 0 &&
               !missingError.isEmpty(),
           "несуществующий дубликат-источник отклонён");
+
+    // Отдельный дубликат можно включить в объединение вместе с исходной строкой.
+    QString bundleError;
+    const int splitBundleId = db->createBundle(
+        {{env.disciplineId, env.groupId, 0}, {env.disciplineId, env.groupId, lecturesPartId}},
+        &bundleError);
+    check(splitBundleId > 0, "объединение исходной строки и дубликата создано");
+    auto bundleItems = db->execute(
+        "SELECT COUNT(*) AS cnt, COUNT(part_id) AS parts FROM LOAD_BUNDLE_ITEM WHERE bundle_id = ?;",
+        {splitBundleId});
+    check(!bundleItems.isEmpty() && bundleItems.first()["cnt"].toInt() == 2 &&
+              bundleItems.first()["parts"].toInt() == 1,
+          "в объединении исходная строка и отдельный дубликат");
+    check(db->deleteBundle(splitBundleId), "объединение с дубликатом удалено");
 
     // Преподаватель дубликата хранится в LOAD с part_id и удаляется вместе с дубликатом.
     const int labsHoursId = db->execute("SELECT hours_id FROM LOAD_PART WHERE part_id = ?;", {labsPartId})
