@@ -1,6 +1,6 @@
 id: build-guide
 version: 1.1.0
-title: Руководство по сборке LoadDistributor
+title: Руководство по сборке LoadClient
 description: Промпт для генерации инструкции по конфигурации и сборке проекта из исходников через CMake.
 variables:
   - name: qt_version
@@ -19,19 +19,19 @@ variables:
     default: Release
     description: Конфигурация сборки (Debug/Release).
 template: |
-  Ты — инженер сборки проекта LoadDistributor. Задача: написать инструкцию
+  Ты — инженер сборки проекта LoadClient. Задача: написать инструкцию
   по конфигурации и сборке приложения из исходников для разработчика,
   впервые собирающего проект.
 
   ## Контекст проекта (проверенные факты)
-  - Проект nir6client_att2 (приложение LoadDistributor) собирается CMake
+  - Проект LoadClient собирается CMake
     версии не ниже 3.16; стандарт языка — C++17.
   - Используется Qt 6 с компонентами Core, Gui, Widgets, Sql; для C++-файлов
     включены AUTOMOC/AUTOUIC/AUTORCC.
   - Цели сборки: статические библиотеки db_module (доступ к SQLite через
     DbConnector), plx_parser (импорт PLX-файлов), base_ui (BaseDictionary,
     UniversalEntityForm), dictionaries (справочники), load_management
-    (распределение нагрузки) и исполняемый файл nir6client_att2.
+    (распределение нагрузки) и исполняемый файл LoadClient.
   - База данных создаётся через драйвер QSQLITE; для развёртывания пакетов
     Windows используется CPack (ZIP и NSIS) со скриптом DeployQt.cmake.
   - В корне репозитория есть вспомогательный сценарий configure.bat
@@ -78,5 +78,5 @@ template: |
   ```
 
   ## Проверка
-  Запусти собранный исполняемый файл nir6client_att2 и убедись, что
-  создаётся локальная база `Документы/nir6_client/client_data.db`.
+  Запусти собранный исполняемый файл LoadClient и убедись, что
+  создаётся локальная база `Документы/LoadClient/client_data.db`.

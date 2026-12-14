@@ -1,6 +1,6 @@
 registry_version: 1.1.0
 project:
-  name: LoadDistributor
+  name: LoadClient
   source_directory: ..
   template_directory: templates
   test_directory: tests

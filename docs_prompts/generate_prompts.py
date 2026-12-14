@@ -1,4 +1,4 @@
-"""Interactive YAML prompt renderer for the LoadDistributor documentation library."""
+"""Interactive YAML prompt renderer for the LoadClient documentation library."""
 
 from __future__ import annotations
 
