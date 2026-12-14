@@ -8,7 +8,7 @@ find_program(WINDEPLOYQT_EXECUTABLE
 )
 
 set(_installed_executable
-    "$ENV{DESTDIR}${CMAKE_INSTALL_PREFIX}/bin/nir6client_att2.exe"
+    "$ENV{DESTDIR}${CMAKE_INSTALL_PREFIX}/bin/LoadClient.exe"
 )
 
 if (NOT EXISTS "${_installed_executable}")
