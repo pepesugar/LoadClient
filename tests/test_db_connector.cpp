@@ -175,6 +175,16 @@ int runBundleTests()
                            &busyError) == 0 && !busyError.isEmpty(),
           "повторное объединение занятой строки отклонено");
 
+    // Разные часы у строк (даже при одинаковых курсе и семестре) — отказ с сообщением.
+    const int otherHoursId = db->getOrCreateHours(4, 0, 0, 0, 0, 0);
+    const int discOtherHours = insertWithId(
+        db, "INSERT INTO DISCIPLINE (discipline_name, learning_plan, hours, course, semester, department_id) "
+            "VALUES ('История', ?, ?, 1, 1, 9999);", {env.plan1Id, otherHoursId});
+    QString hoursError;
+    check(db->createBundle({{env.discP1b, env.groupP1b, 0}, {discOtherHours, env.groupP2a, 0}},
+                           &hoursError) == 0 && hoursError.contains("одинаковыми часами"),
+          "объединение строк с разными часами отклонено");
+
     // Разные курс и семестр — отказ с сообщением.
     QString crossCourseError;
     check(db->createBundle({{env.discP1b, env.groupP1a, 0}, {env.discP2a, env.groupP2a, 0}},
@@ -351,19 +361,25 @@ int runLoadPartTests()
               !missingError.isEmpty(),
           "несуществующий дубликат-источник отклонён");
 
-    // Отдельный дубликат можно включить в объединение вместе с исходной строкой.
+    // Два дубликата с одинаковыми часами можно объединить между собой.
+    WorkHours threeLectures;
+    threeLectures.lectures = 3;
+    const int equalPartA = db->createLoadPart(env.disciplineId, env.groupId, 0, threeLectures);
+    const int equalPartB = db->createLoadPart(env.disciplineId, env.groupId, 0, threeLectures);
     QString bundleError;
     const int splitBundleId = db->createBundle(
-        {{env.disciplineId, env.groupId, 0}, {env.disciplineId, env.groupId, lecturesPartId}},
+        {{env.disciplineId, env.groupId, equalPartA}, {env.disciplineId, env.groupId, equalPartB}},
         &bundleError);
-    check(splitBundleId > 0, "объединение исходной строки и дубликата создано");
+    check(splitBundleId > 0, "объединение двух дубликатов с одинаковыми часами создано");
     auto bundleItems = db->execute(
         "SELECT COUNT(*) AS cnt, COUNT(part_id) AS parts FROM LOAD_BUNDLE_ITEM WHERE bundle_id = ?;",
         {splitBundleId});
     check(!bundleItems.isEmpty() && bundleItems.first()["cnt"].toInt() == 2 &&
-              bundleItems.first()["parts"].toInt() == 1,
-          "в объединении исходная строка и отдельный дубликат");
-    check(db->deleteBundle(splitBundleId), "объединение с дубликатом удалено");
+              bundleItems.first()["parts"].toInt() == 2,
+          "в объединении два отдельных дубликата");
+    check(db->deleteBundle(splitBundleId), "объединение с дубликатами удалено");
+    check(db->deleteLoadPart(equalPartA) && db->deleteLoadPart(equalPartB),
+          "дубликаты для теста объединения удалены");
 
     // Преподаватель дубликата хранится в LOAD с part_id и удаляется вместе с дубликатом.
     const int labsHoursId = db->execute("SELECT hours_id FROM LOAD_PART WHERE part_id = ?;", {labsPartId})

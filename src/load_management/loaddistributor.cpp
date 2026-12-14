@@ -9,6 +9,25 @@
 #include <QMouseEvent>
 #include <QSet>
 
+#include <cmath>
+
+namespace {
+
+// Погрешность сравнения часов (как в LoadRowsBuilder и DbConnector).
+constexpr double kHoursEps = 1e-6;
+
+// Объединять можно только строки с одинаковыми часами: общая строка показывает часы каждой.
+bool sameHours(const LoadRow &a, const LoadRow &b)
+{
+    const auto equal = [](double x, double y) { return std::abs(x - y) <= kHoursEps; };
+    return equal(a.lectures, b.lectures) && equal(a.seminars, b.seminars) &&
+           equal(a.labs, b.labs) && equal(a.tests, b.tests) &&
+           equal(a.consult, b.consult) && equal(a.exam, b.exam);
+}
+
+} // namespace
+
+
 LoadDistributor::LoadDistributor(QString windowName, QWidget *parent) : QMdiSubWindow(parent)
 {
     conn = DbConnector::instance();
@@ -185,6 +204,8 @@ bool LoadDistributor::canMergeRows(const QList<LoadRow> &selected) const
         if (row.bundleId != 0) return false;
         if (row.course != selected.first().course || row.semester != selected.first().semester)
             return false;
+        // Строки с разными часами объединять нельзя: общая строка показывает часы каждой.
+        if (!sameHours(row, selected.first())) return false;
         const BundleItemRef ref{row.disciplineId, row.groupId, row.partId};
         bool exists = false;
         for (const auto &item : items) {

@@ -5,6 +5,7 @@
 #include <QSqlRecord>
 #include <QSet>
 #include <array>
+#include <cmath>
 #include <tuple>
 
 // Путь к базе, переопределённый для тестов (пустой — пользовательский путь).
@@ -461,6 +462,70 @@ bool DbConnector::setStreamExpanded(int streamId, bool expanded)
 // Объединение строк общей нагрузки (LOAD_BUNDLE)
 // ---------------------------------------------------------------
 
+namespace {
+
+// Погрешность сравнения часов при объединении строк.
+constexpr double kBundleHoursEps = 1e-6;
+
+// Часы строки объединения: у дубликата — его LOAD_PART, у исходной строки пары — часы
+// плана дисциплины минус часы всех её дубликатов. false — строку не удалось определить.
+bool bundleItemHours(DbConnector &db, const BundleItemRef &item, WorkHours *hours)
+{
+    if (!hours) return false;
+    *hours = WorkHours{};
+
+    QVariantMap source;
+    if (item.partId > 0) {
+        const auto rows = db.execute(
+            "SELECT h.lectures, h.seminars, h.labs, h.tests, h.consult, h.exam "
+            "FROM LOAD_PART p JOIN HOURS h ON p.hours_id = h.hours_id WHERE p.part_id = ?;",
+            {item.partId});
+        if (rows.isEmpty()) return false;
+        source = rows.first();
+    } else {
+        const auto rows = db.execute(
+            "SELECT h.lectures, h.seminars, h.labs, h.tests, h.consult, h.exam "
+            "FROM DISCIPLINE d JOIN HOURS h ON d.hours = h.hours_id WHERE d.discipline_id = ?;",
+            {item.disciplineId});
+        if (rows.isEmpty()) return false;
+        source = rows.first();
+
+        // Из плановых часов вычитаем вынесенные в дубликаты: исходная строка показывает остаток.
+        const auto parts = db.execute(
+            "SELECT h.lectures, h.seminars, h.labs, h.tests, h.consult, h.exam "
+            "FROM LOAD_PART p JOIN HOURS h ON p.hours_id = h.hours_id "
+            "WHERE p.discipline_id = ? AND p.group_id = ?;",
+            {item.disciplineId, item.groupId});
+        for (const auto &part : parts) {
+            source["lectures"] = source["lectures"].toDouble() - part["lectures"].toDouble();
+            source["seminars"] = source["seminars"].toDouble() - part["seminars"].toDouble();
+            source["labs"] = source["labs"].toDouble() - part["labs"].toDouble();
+            source["tests"] = source["tests"].toDouble() - part["tests"].toDouble();
+            source["consult"] = source["consult"].toDouble() - part["consult"].toDouble();
+            source["exam"] = source["exam"].toDouble() - part["exam"].toDouble();
+        }
+    }
+
+    hours->lectures = source["lectures"].toDouble();
+    hours->seminars = source["seminars"].toDouble();
+    hours->labs = source["labs"].toDouble();
+    hours->tests = source["tests"].toDouble();
+    hours->consult = source["consult"].toDouble();
+    hours->exam = source["exam"].toDouble();
+    return true;
+}
+
+// Совпадают ли все шесть видов часов (с погрешностью вещественной арифметики).
+bool sameWorkHours(const WorkHours &a, const WorkHours &b)
+{
+    const auto equal = [](double x, double y) { return std::abs(x - y) <= kBundleHoursEps; };
+    return equal(a.lectures, b.lectures) && equal(a.seminars, b.seminars) &&
+           equal(a.labs, b.labs) && equal(a.tests, b.tests) &&
+           equal(a.consult, b.consult) && equal(a.exam, b.exam);
+}
+
+} // namespace
+
 // Создаём объединение из строк общей нагрузки: проверяем валидность
 // (минимум две строки, одинаковые курс и семестр, строки свободны),
 // чистим «осиротевшие» объединения и пишем LOAD_BUNDLE + LOAD_BUNDLE_ITEM.
@@ -507,6 +572,22 @@ int DbConnector::createBundle(const QList<BundleItemRef> &items, QString *errorT
             hasReference = true;
         } else if (rowCourse != course || rowSemester != semester) {
             return fail(QStringLiteral("Все объединяемые строки должны иметь одинаковые курс и семестр."));
+        }
+    }
+
+    // Объединять можно только строки с одинаковыми часами: общая строка показывает
+    // часы каждой объединённой строки.
+    WorkHours referenceHours;
+    bool hasReferenceHours = false;
+    for (const auto &item : items) {
+        WorkHours hours;
+        if (!bundleItemHours(*this, item, &hours))
+            return fail(QStringLiteral("Строка нагрузки не найдена. Обновите таблицу."));
+        if (!hasReferenceHours) {
+            referenceHours = hours;
+            hasReferenceHours = true;
+        } else if (!sameWorkHours(hours, referenceHours)) {
+            return fail(QStringLiteral("Объединять можно только строки с одинаковыми часами."));
         }
     }
 

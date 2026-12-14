@@ -54,28 +54,28 @@ LoadRow partRow(int partId, int discId, int groupId, double lectures, double lab
 
 void runLoadRowsBuilderTests()
 {
-    // 1. Часы сводной строки считаются по уникальным парам (план, дисциплина):
+    // 1. Часы сводной строки равны часам каждой объединённой строки (одинаковые часы):
     //    при231 и при232 (план 1, одна дисциплина) + ивт231 (план 2, другая дисциплина).
     QList<LoadRow> items;
     items.append(baseRow(1, false, 1, 10, 101, 2.0, 3.0, 5, "Иванов И. И."));
     items.append(baseRow(1, false, 1, 10, 102, 2.0, 3.0, 5, "Иванов И. И."));
-    items.append(baseRow(1, false, 2, 20, 103, 4.0, 6.0, 5, "Иванов И. И."));
+    items.append(baseRow(1, false, 2, 20, 103, 2.0, 3.0, 5, "Иванов И. И."));
 
     LoadRow summary = LoadRowsBuilder::makeBundleSummary(items, false);
     check(summary.isBundleSummary, "сводная строка помечена как агрегатор");
     check(summary.bundleId == 1, "агрегатор сохраняет идентификатор объединения");
     check(!summary.isBundleExpanded, "свёрнутое объединение помечено флагом");
     check(summary.groupName.contains("3"), "в названии агрегатора число строк объединения");
-    check(summary.lectures == 6.0, "лекции: план1 учитывается один раз (2) + план2 (4)");
-    check(summary.total == 9.0, "всего: план1 учитывается один раз (3) + план2 (6)");
+    check(summary.lectures == 2.0, "лекции агрегатора равны часам каждой строки");
+    check(summary.total == 3.0, "всего агрегатора равно часам каждой строки");
 
-    // 2. Две дисциплины одного плана в объединении: каждая дисциплина учитывается отдельно.
+    // 2. Две дисциплины одного плана с одинаковыми часами: агрегатор показывает те же часы.
     QList<LoadRow> twoDiscs;
-    twoDiscs.append(baseRow(2, false, 1, 10, 101, 2.0, 3.0, 5, "Иванов И. И."));
+    twoDiscs.append(baseRow(2, false, 1, 10, 101, 5.0, 7.0, 5, "Иванов И. И."));
     twoDiscs.append(baseRow(2, false, 1, 20, 101, 5.0, 7.0, 5, "Иванов И. И."));
     LoadRow summary2 = LoadRowsBuilder::makeBundleSummary(twoDiscs, false);
-    check(summary2.lectures == 7.0, "лекции двух дисциплин одного плана складываются");
-    check(summary2.total == 10.0, "всего двух дисциплин одного плана складывается");
+    check(summary2.lectures == 5.0, "лекции агрегатора равны часам каждой дисциплины");
+    check(summary2.total == 7.0, "всего агрегатора равно часам каждой дисциплины");
 
     // 3. Преподаватели: общий — показываем; разные — «разные».
     QList<LoadRow> mixed;
@@ -164,8 +164,8 @@ void runLoadRowsBuilderTests()
     check(rows.size() == 2 && rows[1].partId == 5 && rows[1].isPart, "дубликат без исходной строки добавлен в конец");
     check(!rows[0].hasParts && rows[0].total == 54.0, "чужой дубликат не влияет на другие строки");
 
-    // 12. Часы объединения с размноженной парой: семья учитывается целиком, план — один раз.
-    //     Пара (план 1, дисциплина 10): исходная 18 + дубликат 18 = полные 36; вторая пара — 4.
+    // 12. Объединение с размноженной парой: агрегатор показывает часы каждой строки.
+    //     Пара (план 1, дисциплина 10): исходная 18 и дубликат 18 — часы совпадают.
     QList<LoadRow> splitBundle;
     LoadRow splitSource = baseRow(1, false, 1, 10, 101, 18.0, 18.0, 5, "Иванов И. И.");
     splitSource.hasParts = true;
@@ -173,9 +173,9 @@ void runLoadRowsBuilderTests()
     LoadRow splitPart = partRow(1, 10, 101, 18.0, 0.0, 18.0, 8, "Петров П. П.");
     splitPart.bundleId = 1;
     splitBundle.append(splitPart);
-    splitBundle.append(baseRow(1, false, 2, 20, 103, 4.0, 4.0, 5, "Иванов И. И."));
     LoadRow splitSummary = LoadRowsBuilder::makeBundleSummary(splitBundle, false);
-    check(splitSummary.lectures == 40.0, "часы объединения с размноженной парой: полная семья + вторая пара");
+    check(splitSummary.lectures == 18.0, "часы агрегатора с размноженной парой равны часам строк");
+    check(splitSummary.total == 18.0, "всего агрегатора с размноженной парой равно часам строк");
 
     // 13. Объединение исходной строки и её дубликата (две строки одной пары) — валидное объединение.
     QList<LoadRow> orphanFamily;

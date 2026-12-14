@@ -123,60 +123,15 @@ LoadRow makeBundleSummary(const QList<LoadRow> &items, bool expanded)
     summary.isPart = false;
     summary.hasParts = false;
 
-    // Часы: каждая уникальная пара (учебный план, дисциплина) учитывается один раз.
-    // Семья строки (исходная + её дубликаты) в сумме даёт плановые часы, поэтому по семьям
-    // одной пары берём максимум: у обычной строки семья состоит из одной строки,
-    // у размноженной полная семья даёт полные часы плана.
-    QSet<QPair<int, int>> seenKeys;
-    double lectures = 0, seminars = 0, labs = 0, tests = 0, consult = 0, exam = 0, total = 0;
-    for (const LoadRow &item : items) {
-        const QPair<int, int> key(item.learningPlanId, item.disciplineId);
-        if (seenKeys.contains(key)) continue;
-        seenKeys.insert(key);
-
-        LoadRow bestFamily{};
-        double bestTotal = -1;
-        QSet<QPair<int, int>> seenGroups;
-        for (const LoadRow &candidate : items) {
-            if (candidate.learningPlanId != key.first || candidate.disciplineId != key.second) continue;
-            const QPair<int, int> groupKey(candidate.disciplineId, candidate.groupId);
-            if (seenGroups.contains(groupKey)) continue;
-            seenGroups.insert(groupKey);
-
-            // Сумма всех строк семьи: исходной и её дубликатов.
-            LoadRow family{};
-            for (const LoadRow &row : items) {
-                if (row.learningPlanId != key.first || row.disciplineId != key.second) continue;
-                if (row.disciplineId != groupKey.first || row.groupId != groupKey.second) continue;
-                family.lectures += row.lectures;
-                family.seminars += row.seminars;
-                family.labs += row.labs;
-                family.tests += row.tests;
-                family.consult += row.consult;
-                family.exam += row.exam;
-                family.total += row.total;
-            }
-            if (family.total > bestTotal) {
-                bestTotal = family.total;
-                bestFamily = family;
-            }
-        }
-
-        lectures += bestFamily.lectures;
-        seminars += bestFamily.seminars;
-        labs += bestFamily.labs;
-        tests += bestFamily.tests;
-        consult += bestFamily.consult;
-        exam += bestFamily.exam;
-        total += bestFamily.total;
-    }
-    summary.lectures = lectures;
-    summary.seminars = seminars;
-    summary.labs = labs;
-    summary.tests = tests;
-    summary.consult = consult;
-    summary.exam = exam;
-    summary.total = total;
+    // Часы: объединять можно только строки с одинаковыми часами (проверяется при
+    // создании объединения), поэтому общая строка показывает те же часы, что и каждая.
+    summary.lectures = first.lectures;
+    summary.seminars = first.seminars;
+    summary.labs = first.labs;
+    summary.tests = first.tests;
+    summary.consult = first.consult;
+    summary.exam = first.exam;
+    summary.total = first.total;
 
     // Преподаватель: если у всех строк общий — показываем его, иначе помечаем как разные.
     bool sameLecturer = true;
