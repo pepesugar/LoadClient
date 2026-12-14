@@ -49,6 +49,10 @@ public:
     // Подмена пути к базе только для тестов: вызвать до первого instance().
     static void setDatabasePathForTests(const QString &path);
 
+    // Однократная миграция базы из каталога старого имени приложения: переносит
+    // (или копирует) файл вместе с WAL/SHM, если новой базы ещё нет.
+    static bool migrateLegacyDatabase(const QString &legacyFilePath, const QString &newFilePath);
+
     void updateBase();
     QList<QVariantMap> execute(QString query);
     QList<QVariantMap> execute(QString query, const QList<QVariant> &args);

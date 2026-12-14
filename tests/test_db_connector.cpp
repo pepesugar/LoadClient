@@ -68,6 +68,48 @@ int runSchemaTests()
     return 0;
 }
 
+// Однократная миграция базы из каталога старого имени приложения.
+int runMigrationTests()
+{
+    QTemporaryDir tempDir;
+    const QString legacyPath = tempDir.filePath("nir6_client/client_data.db");
+    const QString newPath = tempDir.filePath("LoadClient/client_data.db");
+    QDir().mkpath(tempDir.filePath("nir6_client"));
+    QDir().mkpath(tempDir.filePath("LoadClient"));
+
+    {
+        QFile legacy(legacyPath);
+        check(legacy.open(QIODevice::WriteOnly), "старая база создана");
+        legacy.write("legacy-db");
+    }
+    {
+        QFile wal(legacyPath + "-wal");
+        check(wal.open(QIODevice::WriteOnly), "WAL старой базы создан");
+        wal.write("wal");
+    }
+
+    check(DbConnector::migrateLegacyDatabase(legacyPath, newPath),
+          "миграция переносит старую базу");
+    check(QFile::exists(newPath), "база появилась по новому пути");
+    check(!QFile::exists(legacyPath), "старая база больше не существует");
+    check(QFile::exists(newPath + "-wal") && !QFile::exists(legacyPath + "-wal"),
+          "файл WAL перенесён вместе с базой");
+
+    // Повторная миграция не должна перезаписывать уже существующую новую базу.
+    {
+        QFile legacy(legacyPath);
+        check(legacy.open(QIODevice::WriteOnly), "вторая старая база создана");
+        legacy.write("legacy-db-2");
+    }
+    check(!DbConnector::migrateLegacyDatabase(legacyPath, newPath),
+          "повторная миграция пропускается");
+    QFile newDb(newPath);
+    check(newDb.open(QIODevice::ReadOnly), "новая база открыта для чтения");
+    check(newDb.readAll() == "legacy-db", "существующая новая база не перезаписана");
+
+    return 0;
+}
+
 // Справочные данные для тестов объединения строк.
 struct BundleEnv
 {

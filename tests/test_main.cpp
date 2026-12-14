@@ -3,6 +3,7 @@
 
 // Наборы тестов (реализованы в отдельных .cpp).
 int runSchemaTests();
+int runMigrationTests();
 int runBundleTests();
 int runLoadPartTests();
 #include "test_load_rows_builder.h"
@@ -15,6 +16,7 @@ int main(int argc, char *argv[])
     QCoreApplication app(argc, argv);
 
     runSchemaTests();
+    runMigrationTests();
     runBundleTests();
     runLoadPartTests();
     runLoadRowsBuilderTests();

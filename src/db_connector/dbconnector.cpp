@@ -16,6 +16,28 @@ void DbConnector::setDatabasePathForTests(const QString &path)
     testDatabasePath = path;
 }
 
+bool DbConnector::migrateLegacyDatabase(const QString &legacyFilePath, const QString &newFilePath)
+{
+    if (QFile::exists(newFilePath) || !QFile::exists(legacyFilePath))
+        return false;
+
+    const bool renamed = QFile::rename(legacyFilePath, newFilePath);
+    const bool migrated = renamed || QFile::copy(legacyFilePath, newFilePath);
+    if (!migrated) {
+        qWarning() << "Не удалось перенести старую базу данных:" << legacyFilePath;
+        return false;
+    }
+    // Файлы WAL/SHM принадлежат той же базе: переносим их вместе с основным файлом,
+    // иначе SQLite может увидеть несогласованные данные.
+    if (renamed) {
+        for (const QString &suffix : {QStringLiteral("-wal"), QStringLiteral("-shm")}) {
+            if (QFile::exists(legacyFilePath + suffix))
+                QFile::rename(legacyFilePath + suffix, newFilePath + suffix);
+        }
+    }
+    return true;
+}
+
 // Определяем путь пользовательской базы, открываем SQLite и подготавливаем схему.
 DbConnector::DbConnector()
 {
@@ -26,7 +48,7 @@ DbConnector::DbConnector()
         filePath = testDatabasePath;
     } else {
         QString home = QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation);
-        dirPath = home + "/nir6_client/";
+        dirPath = home + "/LoadClient/";
         filePath = dirPath + "client_data.db";
 
         qDebug() << filePath;
@@ -37,10 +59,15 @@ DbConnector::DbConnector()
             qDebug() << "Директория отсутствует, создание";
             dir.mkpath(dirPath);
         }
+
+        // Однократная миграция базы из каталога старого имени приложения.
+        const QString legacyFilePath = home + "/nir6_client/client_data.db";
+        if (migrateLegacyDatabase(legacyFilePath, filePath))
+            qDebug() << "База данных перенесена в новый каталог:" << filePath;
     }
 
     // Создаём именованное Qt SQL-соединение и открываем локальный SQLite-файл.
-    database = QSqlDatabase::addDatabase("QSQLITE", "nir6_client_connection");
+    database = QSqlDatabase::addDatabase("QSQLITE", "loadclient_connection");
     database.setDatabaseName(filePath);
 
     // Настраиваем режим работы SQLite только после успешного открытия.
