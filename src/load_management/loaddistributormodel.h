@@ -7,12 +7,22 @@
 #include "dbconnector.h"
 
 struct LoadRow {
-    int streamId = 0;
-    bool isExpanded = false;      // Поток размножен на отдельные строки-подлекции по группам.
-    int streamGroupCount = 0;     // Число групп в потоке (для доступности кнопки «Размножить»).
     int disciplineId;
     int groupId;
     int hoursId;
+    int learningPlanId;
+    // Идентификатор объединения строк (0 — обычная строка вне объединения).
+    int bundleId;
+    // Признак строки-агрегатора объединённой строки (сводные часы по учебным планам).
+    bool isBundleSummary;
+    // Признак развёрнутого отображения объединённой строки (актуален для агрегатора).
+    bool isBundleExpanded;
+    // Идентификатор строки-дубликата (LOAD_PART.part_id); 0 — исходная строка пары «дисциплина × группа».
+    int partId = 0;
+    // Признак строки-дубликата, отделённой от исходной строки операцией «Размножить».
+    bool isPart = false;
+    // Признак разделённой исходной строки: у неё есть дубликаты, их часы вычтены из показываемых.
+    bool hasParts = false;
     QString disciplineName;
     QString institute;
     int course;
@@ -35,6 +45,11 @@ class LoadDistributorModel : public QAbstractTableModel
     Q_OBJECT
 
 public:
+    // Пользовательские роли для доступа к данным объединения из прокси и представления.
+    static constexpr int BundleIdRole = Qt::UserRole + 1;
+    static constexpr int BundleSummaryRole = Qt::UserRole + 2;
+    static constexpr int BundleExpandedRole = Qt::UserRole + 3;
+
     explicit LoadDistributorModel(QObject *parent = nullptr);
 
     int rowCount(const QModelIndex &parent = QModelIndex()) const override;

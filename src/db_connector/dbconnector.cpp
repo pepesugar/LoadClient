@@ -4,27 +4,70 @@
 #include <QSqlQuery>
 #include <QSqlRecord>
 #include <QSet>
+#include <array>
+#include <cmath>
 #include <tuple>
+
+// Путь к базе, переопределённый для тестов (пустой — пользовательский путь).
+static QString testDatabasePath;
+
+void DbConnector::setDatabasePathForTests(const QString &path)
+{
+    testDatabasePath = path;
+}
+
+bool DbConnector::migrateLegacyDatabase(const QString &legacyFilePath, const QString &newFilePath)
+{
+    if (QFile::exists(newFilePath) || !QFile::exists(legacyFilePath))
+        return false;
+
+    const bool renamed = QFile::rename(legacyFilePath, newFilePath);
+    const bool migrated = renamed || QFile::copy(legacyFilePath, newFilePath);
+    if (!migrated) {
+        qWarning() << "Не удалось перенести старую базу данных:" << legacyFilePath;
+        return false;
+    }
+    // Файлы WAL/SHM принадлежат той же базе: переносим их вместе с основным файлом,
+    // иначе SQLite может увидеть несогласованные данные.
+    if (renamed) {
+        for (const QString &suffix : {QStringLiteral("-wal"), QStringLiteral("-shm")}) {
+            if (QFile::exists(legacyFilePath + suffix))
+                QFile::rename(legacyFilePath + suffix, newFilePath + suffix);
+        }
+    }
+    return true;
+}
 
 // Определяем путь пользовательской базы, открываем SQLite и подготавливаем схему.
 DbConnector::DbConnector()
 {
-    // Определяем расположение локальной базы и гарантируем существование каталога.
-    QString home = QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation);
-    QString dirPath = home + "/nir6_client/";
-    QString filePath = dirPath + "client_data.db";
+    // Определяем расположение локальной базы (или тестовый путь) и гарантируем каталог.
+    QString dirPath;
+    QString filePath;
+    if (!testDatabasePath.isEmpty()) {
+        filePath = testDatabasePath;
+    } else {
+        QString home = QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation);
+        dirPath = home + "/LoadClient/";
+        filePath = dirPath + "client_data.db";
 
-    qDebug() << filePath;
+        qDebug() << filePath;
 
-    QDir dir;
-    if (!dir.exists(dirPath))
-    {
-        qDebug() << "Директория отсутствует, создание";
-        dir.mkpath(dirPath);
+        QDir dir;
+        if (!dir.exists(dirPath))
+        {
+            qDebug() << "Директория отсутствует, создание";
+            dir.mkpath(dirPath);
+        }
+
+        // Однократная миграция базы из каталога старого имени приложения.
+        const QString legacyFilePath = home + "/nir6_client/client_data.db";
+        if (migrateLegacyDatabase(legacyFilePath, filePath))
+            qDebug() << "База данных перенесена в новый каталог:" << filePath;
     }
 
     // Создаём именованное Qt SQL-соединение и открываем локальный SQLite-файл.
-    database = QSqlDatabase::addDatabase("QSQLITE", "nir6_client_connection");
+    database = QSqlDatabase::addDatabase("QSQLITE", "loadclient_connection");
     database.setDatabaseName(filePath);
 
     // Настраиваем режим работы SQLite только после успешного открытия.
@@ -174,6 +217,12 @@ void DbConnector::createSchema()
         "FOREIGN KEY(financing_id) REFERENCES FINANCING_SOURCES(financing_id), "
         "FOREIGN KEY(post_id) REFERENCES POSTS(post_id), FOREIGN KEY(power_id) REFERENCES POWERS(power_id), "
         "FOREIGN KEY(title_id) REFERENCES TITLES(title_id), FOREIGN KEY(user_id) REFERENCES \"USER\"(user_id));",
+        "CREATE TABLE IF NOT EXISTS LOAD_PART ("
+        "part_id INTEGER PRIMARY KEY AUTOINCREMENT, discipline_id INTEGER NOT NULL, group_id INTEGER NOT NULL, "
+        "hours_id INTEGER NOT NULL, "
+        "FOREIGN KEY(discipline_id) REFERENCES DISCIPLINE(discipline_id) ON DELETE CASCADE, "
+        "FOREIGN KEY(group_id) REFERENCES \"GROUP\"(group_id) ON DELETE CASCADE, "
+        "FOREIGN KEY(hours_id) REFERENCES HOURS(hours_id));",
         "CREATE TABLE IF NOT EXISTS LOAD ("
         "load_id INTEGER PRIMARY KEY AUTOINCREMENT, lecturer_id INTEGER NOT NULL, group_id INTEGER NOT NULL, "
         "discipline_id INTEGER NOT NULL, is_duplicate INTEGER DEFAULT 0, hours_id INTEGER, work_type TEXT, "
@@ -181,6 +230,16 @@ void DbConnector::createSchema()
         "FOREIGN KEY(group_id) REFERENCES \"GROUP\"(group_id), FOREIGN KEY(hours_id) REFERENCES HOURS(hours_id), "
         "FOREIGN KEY(lecturer_id) REFERENCES LECTURER(lecturer_id));"
         ,
+        "CREATE TABLE IF NOT EXISTS LOAD_BUNDLE ("
+        "bundle_id INTEGER PRIMARY KEY AUTOINCREMENT, is_expanded INTEGER NOT NULL DEFAULT 0);",
+        "CREATE TABLE IF NOT EXISTS LOAD_BUNDLE_ITEM ("
+        "bundle_id INTEGER NOT NULL, discipline_id INTEGER NOT NULL, group_id INTEGER NOT NULL, "
+        "part_id INTEGER, "
+        "PRIMARY KEY(bundle_id, discipline_id, group_id, part_id), "
+        "FOREIGN KEY(bundle_id) REFERENCES LOAD_BUNDLE(bundle_id) ON DELETE CASCADE, "
+        "FOREIGN KEY(discipline_id) REFERENCES DISCIPLINE(discipline_id) ON DELETE CASCADE, "
+        "FOREIGN KEY(group_id) REFERENCES \"GROUP\"(group_id) ON DELETE CASCADE, "
+        "FOREIGN KEY(part_id) REFERENCES LOAD_PART(part_id) ON DELETE CASCADE);",
         "CREATE TABLE IF NOT EXISTS DISCIPLINE_CATALOG ("
         "discipline_id INTEGER PRIMARY KEY AUTOINCREMENT, "
         "discipline_name TEXT NOT NULL, identity_key TEXT NOT NULL UNIQUE);",
@@ -279,6 +338,44 @@ void DbConnector::createSchema()
         !addColumn("LOAD_STREAM", "lecturer_id", "INTEGER") ||
         !addColumn("LOAD_STREAM", "name", "TEXT NOT NULL DEFAULT ''")) {
         qWarning() << "Ошибка миграции потоков";
+        database.rollback();
+        return;
+    }
+
+    // Запись LOAD относится либо к исходной строке пары «дисциплина × группа»
+    // (part_id IS NULL), либо к одному из её дубликатов.
+    if (!addColumn("LOAD", "part_id", "INTEGER REFERENCES LOAD_PART(part_id) ON DELETE CASCADE")) {
+        qWarning() << "Ошибка миграции колонки LOAD.part_id";
+        database.rollback();
+        return;
+    }
+
+    // В объединение можно включать отдельные дубликаты строк: колонка part_id в LOAD_BUNDLE_ITEM.
+    // Старая таблица содержала UNIQUE(discipline_id, group_id), который SQLite не даёт удалить
+    // на месте, поэтому таблица пересоздаётся с копированием данных.
+    if (!columnsOf("LOAD_BUNDLE_ITEM").contains("part_id")) {
+        if (!executeSafe("ALTER TABLE LOAD_BUNDLE_ITEM RENAME TO LOAD_BUNDLE_ITEM_OLD;") ||
+            !executeSafe("CREATE TABLE LOAD_BUNDLE_ITEM ("
+                         "bundle_id INTEGER NOT NULL, discipline_id INTEGER NOT NULL, group_id INTEGER NOT NULL, "
+                         "part_id INTEGER, PRIMARY KEY(bundle_id, discipline_id, group_id, part_id), "
+                         "FOREIGN KEY(bundle_id) REFERENCES LOAD_BUNDLE(bundle_id) ON DELETE CASCADE, "
+                         "FOREIGN KEY(discipline_id) REFERENCES DISCIPLINE(discipline_id) ON DELETE CASCADE, "
+                         "FOREIGN KEY(group_id) REFERENCES \"GROUP\"(group_id) ON DELETE CASCADE, "
+                         "FOREIGN KEY(part_id) REFERENCES LOAD_PART(part_id) ON DELETE CASCADE);") ||
+            !executeSafe("INSERT INTO LOAD_BUNDLE_ITEM (bundle_id, discipline_id, group_id) "
+                         "SELECT bundle_id, discipline_id, group_id FROM LOAD_BUNDLE_ITEM_OLD;") ||
+            !executeSafe("DROP TABLE LOAD_BUNDLE_ITEM_OLD;")) {
+            qWarning() << "Ошибка миграции LOAD_BUNDLE_ITEM";
+            database.rollback();
+            return;
+        }
+    }
+    // Уникальность: исходная строка пары и каждый дубликат входят не более чем в одно объединение.
+    if (!executeSafe("CREATE UNIQUE INDEX IF NOT EXISTS uq_load_bundle_item_pair "
+                     "ON LOAD_BUNDLE_ITEM(discipline_id, group_id) WHERE part_id IS NULL;") ||
+        !executeSafe("CREATE UNIQUE INDEX IF NOT EXISTS uq_load_bundle_item_part "
+                     "ON LOAD_BUNDLE_ITEM(discipline_id, group_id, part_id) WHERE part_id IS NOT NULL;")) {
+        qWarning() << "Ошибка создания индексов LOAD_BUNDLE_ITEM";
         database.rollback();
         return;
     }
@@ -386,6 +483,347 @@ bool DbConnector::setStreamExpanded(int streamId, bool expanded)
     return streamId > 0 &&
            executeSafe("UPDATE LOAD_STREAM SET is_expanded = ? WHERE stream_id = ?;",
                        {expanded ? 1 : 0, streamId});
+}
+
+// ---------------------------------------------------------------
+// Объединение строк общей нагрузки (LOAD_BUNDLE)
+// ---------------------------------------------------------------
+
+namespace {
+
+// Погрешность сравнения часов при объединении строк.
+constexpr double kBundleHoursEps = 1e-6;
+
+// Часы строки объединения: у дубликата — его LOAD_PART, у исходной строки пары — часы
+// плана дисциплины минус часы всех её дубликатов. false — строку не удалось определить.
+bool bundleItemHours(DbConnector &db, const BundleItemRef &item, WorkHours *hours)
+{
+    if (!hours) return false;
+    *hours = WorkHours{};
+
+    QVariantMap source;
+    if (item.partId > 0) {
+        const auto rows = db.execute(
+            "SELECT h.lectures, h.seminars, h.labs, h.tests, h.consult, h.exam "
+            "FROM LOAD_PART p JOIN HOURS h ON p.hours_id = h.hours_id WHERE p.part_id = ?;",
+            {item.partId});
+        if (rows.isEmpty()) return false;
+        source = rows.first();
+    } else {
+        const auto rows = db.execute(
+            "SELECT h.lectures, h.seminars, h.labs, h.tests, h.consult, h.exam "
+            "FROM DISCIPLINE d JOIN HOURS h ON d.hours = h.hours_id WHERE d.discipline_id = ?;",
+            {item.disciplineId});
+        if (rows.isEmpty()) return false;
+        source = rows.first();
+
+        // Из плановых часов вычитаем вынесенные в дубликаты: исходная строка показывает остаток.
+        const auto parts = db.execute(
+            "SELECT h.lectures, h.seminars, h.labs, h.tests, h.consult, h.exam "
+            "FROM LOAD_PART p JOIN HOURS h ON p.hours_id = h.hours_id "
+            "WHERE p.discipline_id = ? AND p.group_id = ?;",
+            {item.disciplineId, item.groupId});
+        for (const auto &part : parts) {
+            source["lectures"] = source["lectures"].toDouble() - part["lectures"].toDouble();
+            source["seminars"] = source["seminars"].toDouble() - part["seminars"].toDouble();
+            source["labs"] = source["labs"].toDouble() - part["labs"].toDouble();
+            source["tests"] = source["tests"].toDouble() - part["tests"].toDouble();
+            source["consult"] = source["consult"].toDouble() - part["consult"].toDouble();
+            source["exam"] = source["exam"].toDouble() - part["exam"].toDouble();
+        }
+    }
+
+    hours->lectures = source["lectures"].toDouble();
+    hours->seminars = source["seminars"].toDouble();
+    hours->labs = source["labs"].toDouble();
+    hours->tests = source["tests"].toDouble();
+    hours->consult = source["consult"].toDouble();
+    hours->exam = source["exam"].toDouble();
+    return true;
+}
+
+// Совпадают ли все шесть видов часов (с погрешностью вещественной арифметики).
+bool sameWorkHours(const WorkHours &a, const WorkHours &b)
+{
+    const auto equal = [](double x, double y) { return std::abs(x - y) <= kBundleHoursEps; };
+    return equal(a.lectures, b.lectures) && equal(a.seminars, b.seminars) &&
+           equal(a.labs, b.labs) && equal(a.tests, b.tests) &&
+           equal(a.consult, b.consult) && equal(a.exam, b.exam);
+}
+
+} // namespace
+
+// Создаём объединение из строк общей нагрузки: проверяем валидность
+// (минимум две строки, одинаковые курс и семестр, строки свободны),
+// чистим «осиротевшие» объединения и пишем LOAD_BUNDLE + LOAD_BUNDLE_ITEM.
+int DbConnector::createBundle(const QList<BundleItemRef> &items, QString *errorText)
+{
+    if (errorText) errorText->clear();
+    if (items.size() < 2) {
+        if (errorText) *errorText = QStringLiteral("Для объединения нужно выбрать минимум две строки.");
+        return 0;
+    }
+    if (!database.transaction()) {
+        if (errorText) *errorText = QStringLiteral("Не удалось начать транзакцию: %1.")
+                                         .arg(database.lastError().text());
+        return 0;
+    }
+
+    // Откат транзакции и запись причины отказа.
+    auto fail = [this, errorText](const QString &message) {
+        database.rollback();
+        if (errorText) *errorText = message;
+        return 0;
+    };
+
+    // Удаляем объединения, оставшиеся без строк (например, после удаления
+    // дисциплин или групп): их элементы чистятся каскадом вместе с ними.
+    if (!executeSafe("DELETE FROM LOAD_BUNDLE WHERE bundle_id NOT IN "
+                     "(SELECT bundle_id FROM LOAD_BUNDLE_ITEM GROUP BY bundle_id HAVING COUNT(*) >= 2);"))
+        return fail(QStringLiteral("Не удалось очистить пустые объединения: %1.")
+                        .arg(database.lastError().text()));
+
+    // Курс и семестр должны совпадать у всех объединяемых строк.
+    int course = 0, semester = 0;
+    bool hasReference = false;
+    for (const auto &item : items) {
+        auto info = execute("SELECT course, semester FROM DISCIPLINE WHERE discipline_id = ?;",
+                            {item.disciplineId});
+        if (info.isEmpty())
+            return fail(QStringLiteral("Дисциплина не найдена."));
+        const int rowCourse = info.first()["course"].toInt();
+        const int rowSemester = info.first()["semester"].toInt();
+        if (!hasReference) {
+            course = rowCourse;
+            semester = rowSemester;
+            hasReference = true;
+        } else if (rowCourse != course || rowSemester != semester) {
+            return fail(QStringLiteral("Все объединяемые строки должны иметь одинаковые курс и семестр."));
+        }
+    }
+
+    // Объединять можно только строки с одинаковыми часами: общая строка показывает
+    // часы каждой объединённой строки.
+    WorkHours referenceHours;
+    bool hasReferenceHours = false;
+    for (const auto &item : items) {
+        WorkHours hours;
+        if (!bundleItemHours(*this, item, &hours))
+            return fail(QStringLiteral("Строка нагрузки не найдена. Обновите таблицу."));
+        if (!hasReferenceHours) {
+            referenceHours = hours;
+            hasReferenceHours = true;
+        } else if (!sameWorkHours(hours, referenceHours)) {
+            return fail(QStringLiteral("Объединять можно только строки с одинаковыми часами."));
+        }
+    }
+
+    // Строка (исходная или конкретный дубликат) не должна уже входить в другое объединение.
+    for (const auto &item : items) {
+        const bool busy = item.partId == 0
+            ? !execute("SELECT 1 FROM LOAD_BUNDLE_ITEM WHERE discipline_id = ? AND group_id = ? "
+                       "AND part_id IS NULL;", {item.disciplineId, item.groupId}).isEmpty()
+            : !execute("SELECT 1 FROM LOAD_BUNDLE_ITEM WHERE discipline_id = ? AND group_id = ? "
+                       "AND part_id = ?;", {item.disciplineId, item.groupId, item.partId}).isEmpty();
+        if (busy)
+            return fail(QStringLiteral("Строка уже входит в другое объединение."));
+    }
+
+    if (!executeSafe("INSERT INTO LOAD_BUNDLE (is_expanded) VALUES (0);"))
+        return fail(QStringLiteral("Не удалось создать объединение: %1.")
+                        .arg(database.lastError().text()));
+
+    auto idRows = execute("SELECT last_insert_rowid() AS bundle_id;");
+    if (idRows.isEmpty())
+        return fail(QStringLiteral("Не удалось создать объединение: %1.")
+                        .arg(database.lastError().text()));
+    const int bundleId = idRows.first()["bundle_id"].toInt();
+
+    for (const auto &item : items) {
+        if (!executeSafe("INSERT INTO LOAD_BUNDLE_ITEM (bundle_id, discipline_id, group_id, part_id) "
+                         "VALUES (?, ?, ?, ?);",
+                         {bundleId, item.disciplineId, item.groupId,
+                          item.partId > 0 ? QVariant(item.partId) : QVariant()}))
+            return fail(QStringLiteral("Не удалось добавить строку в объединение: %1.")
+                            .arg(database.lastError().text()));
+    }
+
+    if (!database.commit())
+        return fail(QStringLiteral("Не удалось зафиксировать транзакцию: %1.")
+                        .arg(database.lastError().text()));
+    return bundleId;
+}
+
+// Снимаем объединение совсем: строки возвращаются в обычное состояние.
+bool DbConnector::deleteBundle(int bundleId)
+{
+    return bundleId > 0 &&
+           executeSafe("DELETE FROM LOAD_BUNDLE WHERE bundle_id = ?;", {bundleId});
+}
+
+// Переключаем объединение между свёрнутым (0) и развёрнутым (1) представлением.
+bool DbConnector::setBundleExpanded(int bundleId, bool expanded)
+{
+    return bundleId > 0 &&
+           executeSafe("UPDATE LOAD_BUNDLE SET is_expanded = ? WHERE bundle_id = ?;",
+                       {expanded ? 1 : 0, bundleId});
+}
+
+// Назначаем преподавателя сразу всем строкам объединения: перезаписываем LOAD
+// по включённым строкам (исходным парам и дубликатам), часы берём из плана или LOAD_PART.
+bool DbConnector::setBundleLecturer(int bundleId, int lecturerId)
+{
+    if (bundleId <= 0) return false;
+    if (!database.transaction()) return false;
+
+    auto items = execute("SELECT bi.discipline_id, bi.group_id, bi.part_id, "
+                         "CASE WHEN bi.part_id IS NULL THEN d.hours ELSE p.hours_id END AS hours_id "
+                         "FROM LOAD_BUNDLE_ITEM bi "
+                         "JOIN DISCIPLINE d ON d.discipline_id = bi.discipline_id "
+                         "LEFT JOIN LOAD_PART p ON p.part_id = bi.part_id "
+                         "WHERE bi.bundle_id = ?;", {bundleId});
+    if (items.isEmpty()) {
+        database.rollback();
+        return false;
+    }
+    for (const auto &item : items) {
+        const int partId = item["part_id"].toInt();
+        if (!executeSafe(partId > 0
+                             ? "DELETE FROM LOAD WHERE discipline_id = ? AND group_id = ? AND part_id = ?;"
+                             : "DELETE FROM LOAD WHERE discipline_id = ? AND group_id = ? AND part_id IS NULL;",
+                         partId > 0 ? QList<QVariant>{item["discipline_id"], item["group_id"], partId}
+                                    : QList<QVariant>{item["discipline_id"], item["group_id"]})) {
+            database.rollback();
+            return false;
+        }
+        if (lecturerId > 0) {
+            const bool inserted = partId > 0
+                ? executeSafe("INSERT INTO LOAD (lecturer_id, group_id, discipline_id, hours_id, part_id) "
+                              "VALUES (?, ?, ?, ?, ?);",
+                              {lecturerId, item["group_id"], item["discipline_id"], item["hours_id"], partId})
+                : executeSafe("INSERT INTO LOAD (lecturer_id, group_id, discipline_id, hours_id) "
+                              "VALUES (?, ?, ?, ?);",
+                              {lecturerId, item["group_id"], item["discipline_id"], item["hours_id"]});
+            if (!inserted) {
+                database.rollback();
+                return false;
+            }
+        }
+    }
+    if (!database.commit()) {
+        database.rollback();
+        return false;
+    }
+    return true;
+}
+
+namespace {
+
+// Значения шести видов часов в едином порядке — для арифметики и проверок.
+std::array<double, 6> hoursToArray(const WorkHours &hours)
+{
+    return {hours.lectures, hours.seminars, hours.labs, hours.tests, hours.consult, hours.exam};
+}
+
+// Часы шести видов из строки запроса с колонками таблицы HOURS.
+WorkHours hoursFromRow(const QVariantMap &row)
+{
+    WorkHours hours;
+    hours.lectures = row.value("lectures").toDouble();
+    hours.seminars = row.value("seminars").toDouble();
+    hours.labs = row.value("labs").toDouble();
+    hours.tests = row.value("tests").toDouble();
+    hours.consult = row.value("consult").toDouble();
+    hours.exam = row.value("exam").toDouble();
+    return hours;
+}
+
+// Выборка шести видов часов с псевдонимами колонок HOURS.
+const char *kHoursColumns = "h.lectures, h.seminars, h.labs, h.tests, h.consult, h.exam ";
+
+} // namespace
+
+int DbConnector::createLoadPart(int disciplineId, int groupId, int sourcePartId,
+                                const WorkHours &taken, QString *errorText)
+{
+    if (errorText) errorText->clear();
+    if (disciplineId <= 0 || groupId <= 0 || sourcePartId < 0) {
+        if (errorText) *errorText = "Не удалось определить строку нагрузки.";
+        return 0;
+    }
+    if (!database.transaction()) return 0;
+
+    const auto fail = [this, errorText](const QString &message) {
+        database.rollback();
+        if (errorText) *errorText = message;
+        return 0;
+    };
+
+    // Часы строки, из которой выносим: у дубликата — его собственные часы,
+    // у исходной строки — план дисциплины минус часы всех её дубликатов.
+    const auto sourceRows = sourcePartId > 0
+        ? execute(QString("SELECT %1FROM LOAD_PART p JOIN HOURS h ON p.hours_id = h.hours_id "
+                          "WHERE p.part_id = ?;").arg(kHoursColumns), {sourcePartId})
+        : execute(QString("SELECT %1FROM DISCIPLINE d JOIN HOURS h ON d.hours = h.hours_id "
+                          "WHERE d.discipline_id = ?;").arg(kHoursColumns), {disciplineId});
+    if (sourceRows.isEmpty()) return fail("Строка нагрузки не найдена. Обновите таблицу.");
+
+    std::array<double, 6> source = hoursToArray(hoursFromRow(sourceRows.first()));
+    if (sourcePartId == 0) {
+        const auto parts = execute(
+            QString("SELECT %1FROM LOAD_PART p JOIN HOURS h ON p.hours_id = h.hours_id "
+                    "WHERE p.discipline_id = ? AND p.group_id = ?;").arg(kHoursColumns),
+            {disciplineId, groupId});
+        for (const auto &part : parts) {
+            const std::array<double, 6> partHours = hoursToArray(hoursFromRow(part));
+            for (int i = 0; i < 6; ++i) source[i] -= partHours[i];
+        }
+    }
+
+    // Выносимые часы: неотрицательные и не больше часов строки; в новой строке
+    // что-то должно быть, а в исходной — остаться.
+    const double eps = 1e-6;
+    const std::array<double, 6> takenValues = hoursToArray(taken);
+    std::array<double, 6> left{};
+    double takenSum = 0.0;
+    double leftSum = 0.0;
+    for (int i = 0; i < 6; ++i) {
+        if (takenValues[i] < -eps || takenValues[i] > source[i] + eps)
+            return fail("Выносимые часы не могут быть больше часов строки.");
+        takenSum += takenValues[i];
+        left[i] = source[i] - takenValues[i] < eps ? 0.0 : source[i] - takenValues[i];
+        leftSum += left[i];
+    }
+    if (takenSum <= eps) return fail("Выберите часы, которые нужно вынести в новую строку.");
+    if (leftSum <= eps) return fail("В строке должен остаться хотя бы один час.");
+
+    const int takenHoursId = getOrCreateHours(taken.lectures, taken.seminars, taken.labs,
+                                              taken.tests, taken.consult, taken.exam);
+    if (takenHoursId <= 0) return fail("Не удалось сохранить часы новой строки.");
+
+    // Если источником был дубликат, он уменьшается на вынесенные часы.
+    if (sourcePartId > 0) {
+        const int leftHoursId = getOrCreateHours(left[0], left[1], left[2], left[3], left[4], left[5]);
+        if (leftHoursId <= 0 ||
+            !executeSafe("UPDATE LOAD_PART SET hours_id = ? WHERE part_id = ?;", {leftHoursId, sourcePartId})) {
+            return fail("Не удалось изменить часы строки.");
+        }
+    }
+
+    if (!executeSafe("INSERT INTO LOAD_PART (discipline_id, group_id, hours_id) VALUES (?, ?, ?);",
+                     {disciplineId, groupId, takenHoursId})) {
+        return fail("Не удалось создать новую строку нагрузки.");
+    }
+    const auto inserted = execute("SELECT last_insert_rowid() AS part_id;");
+    if (inserted.isEmpty() || !database.commit())
+        return fail("Не удалось сохранить изменения.");
+    return inserted.first()["part_id"].toInt();
+}
+
+bool DbConnector::deleteLoadPart(int partId)
+{
+    // Запись LOAD дубликата удаляется вместе с ним по внешнему ключу.
+    return partId > 0 && executeSafe("DELETE FROM LOAD_PART WHERE part_id = ?;", {partId});
 }
 
 QList<QVariantMap> DbConnector::execute(QString query)

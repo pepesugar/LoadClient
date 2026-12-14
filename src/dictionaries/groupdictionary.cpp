@@ -1,6 +1,33 @@
 #include "groupdictionary.h"
 #include "universalentityform.h"
 
+namespace {
+
+// Подписи учебных планов для выпадающего списка: короткая форма специализации может
+// повторяться, поэтому рядом пишем дату загрузки, а самый новый план помечаем звёздочкой.
+void loadLearningPlanOptions(DbConnector* conn, QStringList& names, QList<QVariant>& ids)
+{
+    names.clear();
+    ids.clear();
+
+    const auto plans = conn->execute(
+        "SELECT lp.lp_id, lp.lp_year || ' (' || COALESCE(NULLIF(s.short_name, ''), s.name) || ')' "
+        "|| ' от ' || COALESCE(substr(lp.last_update, 1, 10), 'нет даты') as info "
+        "FROM LEARNING_PLAN lp "
+        "JOIN SPECIALISATION s ON lp.specialisation = s.specialisation_id "
+        "ORDER BY lp.lp_id;");
+
+    const int lastPlanId = plans.isEmpty() ? 0 : plans.last()["lp_id"].toInt();
+    for (const auto& p : plans) {
+        QString label = p["info"].toString();
+        if (p["lp_id"].toInt() == lastPlanId) label += " *";
+        names << label;
+        ids << p["lp_id"];
+    }
+}
+
+} // namespace
+
 // Инициализируем окно справочника и загружаем его первоначальное состояние.
 GroupDictionary::GroupDictionary(QString windowName) : BaseDictionary(windowName)
 {
@@ -53,16 +80,9 @@ void GroupDictionary::get()
 void GroupDictionary::addData()
 {
     // 1. Получаем список учебных планов для выпадающего списка
-    auto plans = conn->execute("SELECT lp.lp_id, lp.lp_year || ' (' || COALESCE(NULLIF(s.short_name, ''), s.name) || ')' as info "
-                              "FROM LEARNING_PLAN lp "
-                              "JOIN SPECIALISATION s ON lp.specialisation = s.specialisation_id;");
-    
     QStringList planNames;
     QList<QVariant> planIds;
-    for (const auto &p : plans) {
-        planNames << p["info"].toString();
-        planIds << p["lp_id"];
-    }
+    loadLearningPlanOptions(conn, planNames, planIds);
 
     // 2. Формируем поля формы
     QList<FieldInfo> fields = {
@@ -143,21 +163,18 @@ void GroupDictionary::editData()
     QVariant groupId = model.data(model.index(row, 0));
 
     // 1. Получаем список учебных планов
-    auto plans = conn->execute("SELECT lp.lp_id, lp.lp_year || ' (' || COALESCE(NULLIF(s.short_name, ''), s.name) || ')' as info "
-                              "FROM LEARNING_PLAN lp "
-                              "JOIN SPECIALISATION s ON lp.specialisation = s.specialisation_id;");
-    
     QStringList planNames;
     QList<QVariant> planIds;
-    for (const auto &p : plans) {
-        planNames << p["info"].toString();
-        planIds << p["lp_id"];
-    }
+    loadLearningPlanOptions(conn, planNames, planIds);
 
     // 2. Формируем поля (подгружаем текущие значения из таблицы модели)
+    const auto groupPlan = conn->execute(
+        "SELECT learning_plan_id FROM \"GROUP\" WHERE group_id = ?;", {groupId});
+    const QVariant initialPlanId = groupPlan.isEmpty() ? QVariant() : groupPlan.first()["learning_plan_id"];
+
     QList<FieldInfo> fields = {
         {"Название группы:", FieldType::Text, {}, {}, model.data(model.index(row, 1))},
-        {"Учебный план:", FieldType::List, planNames, planIds, conn->execute("SELECT learning_plan_id FROM \"GROUP\" WHERE group_id = " + groupId.toString() + ";").value(0)["learning_plan_id"]},
+        {"Учебный план:", FieldType::List, planNames, planIds, initialPlanId},
         {"Студентов 1 курс:", FieldType::Int, {}, {}, model.data(model.index(row, 3))},
         {"Студентов 2 курс:", FieldType::Int, {}, {}, model.data(model.index(row, 4))},
         {"Студентов 3 курс:", FieldType::Int, {}, {}, model.data(model.index(row, 5))},

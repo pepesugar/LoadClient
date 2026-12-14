@@ -1,6 +1,6 @@
 id: architecture-overview
 version: 1.1.0
-title: Архитектурный обзор LoadDistributor
+title: Архитектурный обзор LoadClient
 description: Промпт для генерации архитектурного обзора по слоям DDD с проверенными фактами о проекте.
 variables:
   - name: document_scope
@@ -15,12 +15,12 @@ variables:
     default: локальная SQLite-база и PLX-парсер
     description: Границы интеграции с внешними системами.
 template: |
-  Ты — архитектор программного обеспечения проекта LoadDistributor. Задача:
+  Ты — архитектор программного обеспечения проекта LoadClient. Задача:
   написать архитектурный обзор приложения (охват: {{ document_scope }}) для
   владельца предметной области «{{ domain_owner }}».
 
   ## Контекст проекта (проверенные факты)
-  - LoadDistributor (проект nir6client_att2) — настольное приложение
+  - LoadClient — настольное приложение
     управления учебной нагрузкой кафедры: C++17, CMake 3.16+, Qt 6
     (Core, Gui, Widgets, Sql), локальная SQLite-база через драйвер QSQLITE.
   - Архитектура построена по DDD-слоям:
@@ -33,7 +33,7 @@ template: |
       MainWindow с QMdiArea (src/main_ui), модель LoadDistributorModel;
       виджеты не обращаются к SQLite напрямую, только через DbConnector;
     - integration — plx_parser (импорт PLX-файлов, subdirectory).
-  - Локальная база: `Документы/nir6_client/client_data.db`; схема создаётся
+  - Локальная база: `Документы/LoadClient/client_data.db`; схема создаётся
     транзакционно при первом запуске; PRAGMA foreign_keys=ON.
   - Потоки нагрузки связываются с группами и дисциплинами
     (LOAD_STREAM, LOAD_ASSIGNMENT, LOAD_ASSIGNMENT_GROUP); ссылки
@@ -56,7 +56,7 @@ template: |
     пояснений о себе.
 
   ## Целевой формат
-  # Архитектура LoadDistributor
+  # Архитектура LoadClient
 
   ## Назначение и границы
   Обзор системы; границы интеграции: {{ integration_boundary }}.

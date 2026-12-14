@@ -67,6 +67,8 @@ void BaseDictionary::prepareTable()
     table->horizontalHeader()->setStretchLastSection(true);
     table->resizeColumnsToContents();
     table->verticalHeader()->hide();
+    // ID нужен только модели и CRUD-операциям, пользователю он не показывается.
+    table->setColumnHidden(0, true);
 
     QLayoutItem *child;
     while ((child = filterLayout->takeAt(0)) != nullptr) {
@@ -77,7 +79,8 @@ void BaseDictionary::prepareTable()
     }
     filterInputs.clear();
 
-    for (int i = 0; i < model.columnCount(); ++i) {
+    // Нулевая колонка (ID) скрыта, поэтому фильтр для неё не создаём.
+    for (int i = 1; i < model.columnCount(); ++i) {
         QLineEdit* edit = new QLineEdit(this);
         edit->setPlaceholderText(model.headerData(i, Qt::Horizontal).toString());
         edit->setToolTip("Фильтр для: " + edit->placeholderText());

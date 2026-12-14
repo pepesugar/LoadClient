@@ -1,13 +1,48 @@
 #include "loaddistributormodel.h"
-#include <QFont>
+#include "loadrowsbuilder.h"
+
 #include <QBrush>
+#include <QColor>
+#include <QFont>
+#include <QGuiApplication>
+#include <QPainter>
+#include <QPixmap>
+#include <QStyleHints>
+
+namespace {
+
+// Значок разделённой пары: квадрат с закрашенной половиной.
+// У исходной строки закрашена левая половина, у дубликата — правая.
+QPixmap splitMarker(bool sourceRow)
+{
+    constexpr int size = 12;
+    QPixmap pixmap(size, size);
+    pixmap.fill(Qt::transparent);
+
+    QPainter painter(&pixmap);
+    painter.setRenderHint(QPainter::Antialiasing);
+    // Цвет подстраивается под тему, чтобы значок был виден и на светлом, и на тёмном фоне.
+    const bool dark = QGuiApplication::styleHints()->colorScheme() == Qt::ColorScheme::Dark;
+    const QColor color = dark ? QColor(0xE6EDF7) : QColor(0x1B2A4A);
+    painter.setPen(QPen(color, 1.2));
+    painter.drawRect(QRectF(1.5, 1.5, size - 3, size - 3));
+
+    constexpr double half = (size - 5) / 2.0;
+    const QRectF filled = sourceRow
+        ? QRectF(2.5, 2.5, half, size - 5)
+        : QRectF(2.5 + half, 2.5, half, size - 5);
+    painter.fillRect(filled, color);
+    return pixmap;
+}
+
+} // namespace
 
 // Инициализируем подключение к БД и русские заголовки колонок модели.
 LoadDistributorModel::LoadDistributorModel(QObject *parent)
     : QAbstractTableModel(parent)
 {
     m_db = DbConnector::instance();
-    m_headers << "Дисциплина" << "Институт" << "Курс" << "Семестр" << "Группа"
+    m_headers << "Дисциплина" << "Институт" << "Семестр" << "Группа"
               << "Лекции" << "Практики" << "Лабораторные" << "Конс" << "Экз" << "Всего" << "Преподаватель";
 }
 
@@ -39,35 +74,73 @@ QVariant LoadDistributorModel::data(const QModelIndex &index, int role) const
 
     if (role == Qt::DisplayRole) {
         switch (index.column()) {
-            case 0: return row.disciplineName;
+            case 0:
+                // Строка-агрегатор помечается стрелкой раскрытия объединения.
+                if (row.isBundleSummary)
+                    return (row.isBundleExpanded ? "▾ " : "▸ ") + row.disciplineName;
+                return row.disciplineName;
             case 1: return row.institute;
-            case 2: return row.course;
-            case 3: return row.semester;
-            case 4: return row.groupName;
-            case 5: return row.lectures > 0 ? QVariant(row.lectures) : QVariant("");
-            case 6: return row.seminars > 0 ? QVariant(row.seminars) : QVariant("");
-            case 7: return row.labs > 0 ? QVariant(row.labs) : QVariant("");
-            case 8: return row.consult > 0 ? QVariant(row.consult) : QVariant("");
-            case 9: return row.exam > 0 ? QVariant(row.exam) : QVariant("");
-            case 10: return row.total > 0 ? QVariant(row.total) : QVariant("");
-            case 11: return row.lecturerName.isEmpty() ? "—" : row.lecturerName;
+            case 2: return LoadRowsBuilder::absoluteSemester(row);
+            case 3: return row.groupName;
+            case 4: return row.lectures > 0 ? QVariant(row.lectures) : QVariant("");
+            case 5: return row.seminars > 0 ? QVariant(row.seminars) : QVariant("");
+            case 6: return row.labs > 0 ? QVariant(row.labs) : QVariant("");
+            case 7: return row.consult > 0 ? QVariant(row.consult) : QVariant("");
+            case 8: return row.exam > 0 ? QVariant(row.exam) : QVariant("");
+            case 9: return row.total > 0 ? QVariant(row.total) : QVariant("");
+            case 10: return row.lecturerName.isEmpty() ? "—" : row.lecturerName;
         }
     }
-    // Слитая строка потока выделяется полужирным шрифтом, строка-подлекция —
-    // лёгким оттенком фона; обе получают подсказку о составе потока.
-    if (row.streamId > 0 && role == Qt::FontRole && !row.isExpanded) {
-        QFont font;
-        font.setBold(true);
-        return font;
+    if (role == Qt::FontRole) {
+        // Объединённая строка выделяется полужирным шрифтом.
+        if (row.isBundleSummary) {
+            QFont bold;
+            bold.setBold(true);
+            return bold;
+        }
+        return QVariant();
     }
-    if (row.streamId > 0 && role == Qt::BackgroundRole) {
-        return QBrush(row.isExpanded ? QColor(0xEF, 0xF4, 0xFF) : QColor(0xDC, 0xE9, 0xFB));
+    if (role == Qt::BackgroundRole || role == Qt::ForegroundRole) {
+        // Цветовой код объединения: агрегатор заметно выделен, его строки — оттенком светлее.
+        // Фон фиксированный светлый, поэтому тексту задаём тёмный цвет явно —
+        // иначе в тёмной теме белый текст палитры на светлом фоне не читается.
+        QColor background;
+        if (row.isBundleSummary)
+            background = QColor(row.isBundleExpanded ? 0xEFF4FF : 0xDCE9FB);
+        else if (row.bundleId != 0)
+            background = QColor(0xF3F7FE);
+        else
+            return QVariant();
+
+        if (role == Qt::BackgroundRole)
+            return background;
+        return QColor(0x1B2A4A);
     }
-    if (row.streamId > 0 && role == Qt::ToolTipRole) {
-        return row.isExpanded
-            ? QString("Подлекция потока: дисциплина и преподаватель общие на весь поток.")
-            : QString("Лекционный поток. Группы: %1").arg(row.groupName);
+    if (role == Qt::DecorationRole && index.column() == 0) {
+        // Значок неполноты: у разделённой исходной строки и у её дубликатов.
+        if (row.hasParts) return splitMarker(true);
+        if (row.isPart) return splitMarker(false);
+        return QVariant();
     }
+    if (role == Qt::ToolTipRole && index.column() == 0) {
+        if (row.isBundleSummary) {
+            return "Объединённая строка: часы просуммированы по учебным планам.\n"
+                   "Клик по стрелке — развернуть/свернуть, «Разъединить» — отменить объединение.";
+        }
+        if (row.bundleId != 0)
+            return QString("Часть объединённой строки «%1».").arg(row.disciplineName);
+        if (row.hasParts)
+            return "Строка разделена: часть часов вынесена в дубликаты под ней.\n"
+                   "Клик по значку — переход к первому дубликату.";
+        if (row.isPart)
+            return "Дубликат строки: вынесенные часы. «Удалить» вернёт их исходной строке.\n"
+                   "Клик по значку — переход к исходной строке.";
+        return QVariant();
+    }
+    // Пользовательские роли — идентификация объединения для прокси и команд окна.
+    if (role == BundleIdRole) return row.bundleId;
+    if (role == BundleSummaryRole) return row.isBundleSummary;
+    if (role == BundleExpandedRole) return row.isBundleExpanded;
     return QVariant();
 }
 
@@ -91,84 +164,39 @@ void LoadDistributorModel::refresh()
     m_data.clear();
 
     QString query =
-        "SELECT 0 AS stream_id, 0 AS is_expanded, 0 AS stream_group_count, "
-        "d.discipline_id, d.discipline_name, dep.institute, d.course, d.semester, "
+        "SELECT d.discipline_id, d.discipline_name, dep.institute, d.course, d.semester, "
         "g.group_id, g.name as group_name, h.hours_id, h.lectures, h.seminars, h.labs, h.tests, h.consult, h.exam, "
         "(h.lectures + h.seminars + h.labs + h.tests + h.consult + h.exam) as total_hours, "
-        "l.lecturer_id, u.surname || ' ' || u.name || ' ' || IFNULL(u.third_name, '') as lecturer_fio "
+        "l.lecturer_id, u.surname || ' ' || u.name || ' ' || IFNULL(u.third_name, '') as lecturer_fio, "
+        "lp.lp_id as learning_plan_id, "
+        "IFNULL(b.bundle_id, 0) as bundle_id, IFNULL(b.is_expanded, 0) as bundle_expanded "
         "FROM DISCIPLINE d "
         "JOIN \"GROUP\" g ON d.learning_plan = g.learning_plan_id "
         "JOIN HOURS h ON d.hours = h.hours_id "
         "JOIN LEARNING_PLAN lp ON d.learning_plan = lp.lp_id "
         "JOIN SPECIALISATION s ON lp.specialisation = s.specialisation_id "
-        "LEFT JOIN LOAD l ON l.discipline_id = d.discipline_id AND l.group_id = g.group_id "
+        "LEFT JOIN LOAD l ON l.discipline_id = d.discipline_id AND l.group_id = g.group_id AND l.part_id IS NULL "
         "LEFT JOIN LECTURER lec ON l.lecturer_id = lec.lecturer_id "
         "LEFT JOIN USER u ON lec.user_id = u.user_id "
         "LEFT JOIN DEPARTMENT dep ON lec.department_id = dep.department_id "
-        "WHERE NOT EXISTS ("
-        "SELECT 1 FROM LOAD_STREAM_GROUP lsg "
-        "JOIN LOAD_STREAM_DISCIPLINE lsd ON lsd.stream_id = lsg.stream_id "
-        "WHERE lsg.group_id = g.group_id AND lsd.discipline_id = d.discipline_id) "
-        "GROUP BY d.discipline_id, g.group_id "
-        // Слитый поток (is_expanded = 0): одна строка на поток и дисциплину,
-        // все группы перечисляются в колонке «Группа» через запятую.
-        "UNION ALL "
-        "SELECT ls.stream_id, ls.is_expanded, COUNT(DISTINCT g.group_id) AS stream_group_count, "
-        "d.discipline_id, "
-        "CASE WHEN ls.name <> '' THEN ls.name || ' / ' || d.discipline_name ELSE d.discipline_name END, "
-        "dep.institute, d.course, d.semester, "
-        "0 AS group_id, GROUP_CONCAT(g.name, ', ') AS group_name, h.hours_id, "
-        "(h.lectures * COUNT(DISTINCT g.group_id)) AS lectures, "
-        "0 AS seminars, 0 AS labs, 0 AS tests, 0 AS consult, 0 AS exam, "
-        "(h.lectures * COUNT(DISTINCT g.group_id)) AS total_hours, "
-        "ls.lecturer_id, u.surname || ' ' || u.name || ' ' || IFNULL(u.third_name, '') "
-        "FROM LOAD_STREAM ls "
-        "JOIN LOAD_STREAM_GROUP lsg ON lsg.stream_id = ls.stream_id "
-        "JOIN \"GROUP\" g ON g.group_id = lsg.group_id "
-        "JOIN LOAD_STREAM_DISCIPLINE lsd ON lsd.stream_id = ls.stream_id "
-        "JOIN DISCIPLINE d ON d.discipline_id = lsd.discipline_id "
-        "JOIN HOURS h ON d.hours = h.hours_id "
-        "LEFT JOIN DEPARTMENT dep ON d.department_id = dep.department_id "
-        "LEFT JOIN LECTURER lec ON lec.lecturer_id = ls.lecturer_id "
-        "LEFT JOIN USER u ON u.user_id = lec.user_id "
-        "WHERE ls.is_expanded = 0 "
-        "GROUP BY ls.stream_id, d.discipline_id "
-        // Размноженный поток (is_expanded = 1): отдельная строка-подлекция на каждую
-        // группу потока с полными лекционными часами дисциплины у каждой группы.
-        "UNION ALL "
-        "SELECT ls.stream_id, ls.is_expanded, "
-        "(SELECT COUNT(DISTINCT g2.group_id) FROM LOAD_STREAM_GROUP g2 "
-        "WHERE g2.stream_id = ls.stream_id) AS stream_group_count, "
-        "d.discipline_id, "
-        "CASE WHEN ls.name <> '' THEN ls.name || ' / ' || d.discipline_name ELSE d.discipline_name END, "
-        "dep.institute, d.course, d.semester, "
-        "g.group_id, g.name AS group_name, h.hours_id, "
-        "h.lectures AS lectures, "
-        "0 AS seminars, 0 AS labs, 0 AS tests, 0 AS consult, 0 AS exam, "
-        "h.lectures AS total_hours, "
-        "ls.lecturer_id, u.surname || ' ' || u.name || ' ' || IFNULL(u.third_name, '') "
-        "FROM LOAD_STREAM ls "
-        "JOIN LOAD_STREAM_GROUP lsg ON lsg.stream_id = ls.stream_id "
-        "JOIN \"GROUP\" g ON g.group_id = lsg.group_id "
-        "JOIN LOAD_STREAM_DISCIPLINE lsd ON lsd.stream_id = ls.stream_id "
-        "JOIN DISCIPLINE d ON d.discipline_id = lsd.discipline_id "
-        "JOIN HOURS h ON d.hours = h.hours_id "
-        "LEFT JOIN DEPARTMENT dep ON d.department_id = dep.department_id "
-        "LEFT JOIN LECTURER lec ON lec.lecturer_id = ls.lecturer_id "
-        "LEFT JOIN USER u ON u.user_id = lec.user_id "
-        "WHERE ls.is_expanded = 1 "
-        "GROUP BY ls.stream_id, d.discipline_id, g.group_id";
+        "LEFT JOIN LOAD_BUNDLE_ITEM bi ON bi.discipline_id = d.discipline_id AND bi.group_id = g.group_id AND bi.part_id IS NULL "
+        "LEFT JOIN LOAD_BUNDLE b ON b.bundle_id = bi.bundle_id "
+        "GROUP BY d.discipline_id, g.group_id";
 
     auto results = m_db->execute(query);
 
     for (const auto& res : results) {
         LoadRow row;
-        row.streamId = res["stream_id"].toInt();
-        row.isExpanded = res["is_expanded"].toInt() == 1;
-        row.streamGroupCount = res["stream_group_count"].toInt();
         row.disciplineId = res["discipline_id"].toInt();
         row.groupId = res["group_id"].toInt();
         row.hoursId = res["hours_id"].toInt();
+        row.learningPlanId = res["learning_plan_id"].toInt();
+        row.bundleId = res["bundle_id"].toInt();
+        row.isBundleSummary = false;
+        row.isBundleExpanded = res["bundle_expanded"].toInt() != 0;
+        row.partId = 0;
+        row.isPart = false;
+        row.hasParts = false;
         row.disciplineName = res["discipline_name"].toString();
         row.institute = res["institute"].toString();
         row.course = res["course"].toInt();
@@ -185,6 +213,62 @@ void LoadDistributorModel::refresh()
         row.lecturerName = res["lecturer_fio"].toString().trimmed();
         m_data.append(row);
     }
+
+    // Строки-дубликаты, созданные операцией «Размножить»: их часы вынесены из исходной строки.
+    QString partsQuery =
+        "SELECT p.part_id, p.discipline_id, d.discipline_name, dep.institute, d.course, d.semester, "
+        "p.group_id, g.name as group_name, h.hours_id, h.lectures, h.seminars, h.labs, h.tests, h.consult, h.exam, "
+        "(h.lectures + h.seminars + h.labs + h.tests + h.consult + h.exam) as total_hours, "
+        "l.lecturer_id, u.surname || ' ' || u.name || ' ' || IFNULL(u.third_name, '') as lecturer_fio, "
+        "lp.lp_id as learning_plan_id, "
+        "IFNULL(b.bundle_id, 0) as bundle_id, IFNULL(b.is_expanded, 0) as bundle_expanded "
+        "FROM LOAD_PART p "
+        "JOIN DISCIPLINE d ON d.discipline_id = p.discipline_id "
+        "JOIN \"GROUP\" g ON g.group_id = p.group_id "
+        "JOIN HOURS h ON p.hours_id = h.hours_id "
+        "JOIN LEARNING_PLAN lp ON d.learning_plan = lp.lp_id "
+        "LEFT JOIN LOAD l ON l.discipline_id = p.discipline_id AND l.group_id = p.group_id AND l.part_id = p.part_id "
+        "LEFT JOIN LECTURER lec ON l.lecturer_id = lec.lecturer_id "
+        "LEFT JOIN USER u ON lec.user_id = u.user_id "
+        "LEFT JOIN DEPARTMENT dep ON lec.department_id = dep.department_id "
+        "LEFT JOIN LOAD_BUNDLE_ITEM bi ON bi.discipline_id = p.discipline_id AND bi.group_id = p.group_id AND bi.part_id = p.part_id "
+        "LEFT JOIN LOAD_BUNDLE b ON b.bundle_id = bi.bundle_id "
+        "ORDER BY p.part_id";
+
+    QList<LoadRow> partRows;
+    for (const auto& res : m_db->execute(partsQuery)) {
+        LoadRow row;
+        row.disciplineId = res["discipline_id"].toInt();
+        row.groupId = res["group_id"].toInt();
+        row.hoursId = res["hours_id"].toInt();
+        row.learningPlanId = res["learning_plan_id"].toInt();
+        row.bundleId = res["bundle_id"].toInt();
+        row.isBundleSummary = false;
+        row.isBundleExpanded = res["bundle_expanded"].toInt() != 0;
+        row.partId = res["part_id"].toInt();
+        row.isPart = true;
+        row.hasParts = false;
+        row.disciplineName = res["discipline_name"].toString();
+        row.institute = res["institute"].toString();
+        row.course = res["course"].toInt();
+        row.semester = res["semester"].toInt();
+        row.groupName = res["group_name"].toString();
+        row.lectures = res["lectures"].toDouble();
+        row.seminars = res["seminars"].toDouble();
+        row.labs = res["labs"].toDouble();
+        row.tests = res["tests"].toDouble();
+        row.consult = res["consult"].toDouble();
+        row.exam = res["exam"].toDouble();
+        row.total = res["total_hours"].toDouble();
+        row.lecturerId = res["lecturer_id"].toInt();
+        row.lecturerName = res["lecturer_fio"].toString().trimmed();
+        partRows.append(row);
+    }
+
+    // Перестраиваем отображение: дубликаты встают под исходными строками с пересчётом часов,
+    // свёрнутые объединения — одной сводной строкой, развёрнутые — агрегатором с исходными строками.
+    m_data = LoadRowsBuilder::applyParts(m_data, partRows);
+    m_data = LoadRowsBuilder::buildDisplayRows(m_data);
 
     endResetModel();
 }
